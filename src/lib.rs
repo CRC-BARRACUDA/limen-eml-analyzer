@@ -6,17 +6,12 @@ use limen_sdk_rust::{export_module, json, rpc, Catalog, Handler, Host, RpcError,
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 mod clipboard;
-// Not yet what the score is made of: the rules take over from `scoring` once
-// every check it makes has been written as one.
-#[allow(dead_code)]
 mod facts;
 mod headers;
 mod ioc;
 mod links;
 mod parser;
-#[allow(dead_code)]
 mod rules;
-mod scoring;
 
 fn catalog() -> &'static Catalog {
     static C: OnceLock<Catalog> = OnceLock::new();
@@ -248,10 +243,26 @@ impl EmlAnalyzer {
             widgets.push(label(t("ui.no_triggers")).weak());
         } else {
             for tr in triggers {
-                let key = tr.get("key").and_then(Value::as_str).unwrap_or("");
                 let pts = tr.get("pts").and_then(Value::as_u64).unwrap_or(0);
-                let state = if pts >= 50 { "error" } else { "warning" };
-                widgets.push(step(format!("+{} | {}", pts, t(key)), state));
+                // The rule says how grave it is; a scan from before rules did
+                // is told by its points, as it was then.
+                let state = match tr.get("severity").and_then(Value::as_str) {
+                    Some("critical") => "error",
+                    Some(_) => "warning",
+                    None if pts >= 50 => "error",
+                    None => "warning",
+                };
+                widgets.push(step(format!("+{} | {}", pts, self.reason_text(&tr, lang)), state));
+            }
+        }
+
+        // A rule that could not be evaluated did not fire, and a score that is
+        // missing a rule should say so rather than look complete.
+        let problems = scoring.get("problems").and_then(Value::as_array).map_or(0, Vec::len);
+        if problems > 0 {
+            widgets.push(step(t("ui.rule_problems").replace("{n}", &problems.to_string()), "warning"));
+            for p in scoring.get("problems").and_then(Value::as_array).into_iter().flatten() {
+                widgets.push(label(format!("      {}", p.as_str().unwrap_or(""))).weak());
             }
         }
 
@@ -372,7 +383,7 @@ impl EmlAnalyzer {
                     .map(|tr| {
                         (
                             tr.get("pts").and_then(Value::as_u64).unwrap_or(0),
-                            t(tr.get("key").and_then(Value::as_str).unwrap_or("")),
+                            self.reason_text(tr, lang),
                         )
                     })
                     .collect()
@@ -512,13 +523,31 @@ impl EmlAnalyzer {
         }
     }
 
+    /// Why a rule fired, as the analyst reads it.
+    ///
+    /// A rule carries its own title in each language it was written in:
+    /// the one asked for, English failing that, and the rule's name failing
+    /// both — a rule nobody titled is still listed.
+    fn reason_text(&self, trigger: &Value, lang: &str) -> String {
+        let title = |l: &str| trigger.get("title")?.get(l)?.as_str().map(str::to_string);
+        title(lang)
+            .or_else(|| title("en"))
+            .or_else(|| trigger.get("id").and_then(Value::as_str).map(str::to_string))
+            // A scan from before the rules, still held in the tab's state.
+            .or_else(|| trigger.get("key").and_then(Value::as_str).map(|k| catalog().tr(lang, k)))
+            .unwrap_or_default()
+    }
+
     /// An attachment's note, as the analyst reads it.
     ///
-    /// The parser has no locale, so it names a key and — where it found a name
-    /// inside the file — passes it along. `{}` in the translation is where that
-    /// name goes.
+    /// The rule that marked the attachment wrote it, in each of its languages.
+    /// An attachment no rule held of says so with a key of this module's own.
     fn note_text(&self, note: Option<&Value>, lang: &str) -> String {
         match note {
+            Some(n) if n.get("text").is_some() => {
+                let said = |l: &str| n.get("text")?.get(l)?.as_str().map(str::to_string);
+                said(lang).or_else(|| said("en")).unwrap_or_default()
+            }
             Some(n) if n.is_object() => {
                 let text = catalog().tr(lang, n.get("key").and_then(Value::as_str).unwrap_or(""));
                 match n.get("arg").and_then(Value::as_str) {

@@ -6,22 +6,11 @@
 //! `tiktok.com`, the text was polite, and the score came from the missing SPF
 //! header alone.
 //!
-//! What is read here is where a link **goes**, what it **carries**, and whether
-//! the message is asking for a password in the first place.
+//! What is read here is where a link **goes** and what it **carries**. Whether
+//! that is worth anything is for the rules to say.
 
 use base64::Engine as _;
 use regex::Regex;
-
-/// Every `href` in a chunk of HTML, in the order they appear.
-pub fn hrefs(html: &str) -> Vec<String> {
-    let Ok(re) = Regex::new(r#"(?i)href\s*=\s*["']([^"']+)["']"#) else {
-        return Vec::new();
-    };
-    re.captures_iter(html)
-        .map(|c| c[1].trim().to_string())
-        .filter(|u| u.starts_with("http://") || u.starts_with("https://"))
-        .collect()
-}
 
 /// Where a link that carries another link inside it actually ends up.
 ///
@@ -76,25 +65,6 @@ pub fn redirect_target(url: &str) -> Option<String> {
     Some(tail[..end].to_string())
 }
 
-/// Whether this link carries `address` in its **fragment** — the part after
-/// `#`, which never reaches the server.
-///
-/// A phishing kit puts the victim's address there so the login form it serves
-/// opens already filled in with it; base64 as often as not, so that a glance at
-/// the link shows nothing. There is no ordinary reason for a link in mail to
-/// carry the recipient's own address where only the page's own script can read
-/// it — an unsubscribe link puts it in the query, where the server can act on
-/// it, which is why only the fragment is read here.
-pub fn fragment_carries(url: &str, address: &str) -> bool {
-    if address.is_empty() {
-        return false;
-    }
-    let Some((_, fragment)) = url.split_once('#') else {
-        return false;
-    };
-    carries(fragment, address)
-}
-
 /// Whether `text` holds `address`: written out, percent-encoded, or as base64
 /// in either alphabet.
 pub fn carries(text: &str, address: &str) -> bool {
@@ -124,29 +94,6 @@ pub fn carries(text: &str, address: &str) -> bool {
         }
     }
     false
-}
-
-/// Whether the message is asking the reader to hand over an account.
-///
-/// Both halves are required — a word of confirmation *and* the thing being
-/// confirmed — because either alone is ordinary. "Please confirm" is how
-/// meetings are arranged, and "your account" appears in every receipt ever
-/// sent; "confirm your account details" is not a sentence a real mail system
-/// writes to you.
-pub fn asks_for_credentials(text: &str) -> bool {
-    let lower = text.to_lowercase();
-    const ASKS: [&str; 14] = [
-        "підтверд", "перевірте", "оновіть", "відновіть", "авторизуйтеся",
-        "подтверд", "проверьте", "обновите",
-        "confirm", "verify", "validate", "reactivate", "re-activate", "sign in",
-    ];
-    const WHAT: [&str; 14] = [
-        "облікові дані", "облікових даних", "обліковий запис", "облікового запису",
-        "пошт", "пароль", "скриньк",
-        "учетн", "почтов",
-        "account", "credential", "password", "mailbox", "e-mail address",
-    ];
-    ASKS.iter().any(|w| lower.contains(w)) && WHAT.iter().any(|w| lower.contains(w))
 }
 
 /// The address a message was sent to, as a bare `user@host`.
@@ -188,11 +135,6 @@ pub fn domain_in_local_part(address: &str) -> bool {
     }
     // Or a full two-label suffix at the end, which is a domain and nothing else.
     labels.len() > 2 && TWO_LABEL.contains(&&*labels[labels.len() - 2..].join("."))
-}
-
-/// The domain part of an address, or "" if there is none.
-pub fn domain_of(address: &str) -> &str {
-    address.split_once('@').map_or("", |(_, d)| d)
 }
 
 /// `mail.example.co.uk` → `example.co.uk`; good enough to tell "the same

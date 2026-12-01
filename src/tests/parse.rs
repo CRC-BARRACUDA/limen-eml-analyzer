@@ -29,7 +29,8 @@ fn an_executable_attachment_is_called_out() {
     let v = parsed("exe", &with_attachment("setup.exe", b"MZ...", "spf=pass; dkim=pass"));
     let att = &v["attachments"][0];
     assert_eq!(att["filename"], json!("setup.exe"));
-    assert_eq!(att["note"], json!({ "key": "notes.exe" }));
+    assert_eq!(att["note"]["text"]["en"], json!("SUSPICIOUS (Executable)"));
+    assert_eq!(att["note"]["text"]["uk"], json!("ПІДОЗРІЛО (Виконуваний файл)"));
     assert_eq!(att["size"], json!(5));
     assert_eq!(att["hash"].as_str().unwrap().len(), 32);
 }
@@ -39,22 +40,22 @@ fn an_executable_attachment_is_called_out() {
 #[test]
 fn a_double_extension_is_worth_the_whole_score() {
     let v = parsed("double", &with_attachment("invoice.pdf.exe", b"MZ", "spf=pass; dkim=pass"));
-    assert_eq!(v["attachments"][0]["note"], json!({ "key": "notes.double_ext" }));
+    assert_eq!(v["attachments"][0]["note"]["text"]["en"], json!("SUSPICIOUS (Double extension)"));
     assert_eq!(v["scoring"]["score"], json!(100));
 }
 
 #[test]
 fn a_macro_enabled_document_is_not_treated_as_a_document() {
     let v = parsed("macro", &with_attachment("report.docm", b"PK\x03\x04", "spf=pass; dkim=pass"));
-    assert_eq!(v["attachments"][0]["note"], json!({ "key": "notes.macro_format" }));
+    assert_eq!(v["attachments"][0]["note"]["text"]["en"], json!("SUSPICIOUS (Macro-enabled format)"));
 }
 
 #[test]
 fn an_encrypted_archive_is_recognised_by_its_flag() {
     let v = parsed("enczip", &with_attachment("archive.zip", &encrypted_zip(), "spf=pass; dkim=pass"));
-    assert_eq!(v["attachments"][0]["note"], json!({ "key": "notes.enc_zip" }));
+    assert_eq!(v["attachments"][0]["note"]["text"]["en"], json!("WARNING (Encrypted ZIP)"));
     let triggers = v["scoring"]["triggers"].to_string();
-    assert!(triggers.contains("reasons.enc_zip"), "{triggers}");
+    assert!(triggers.contains("attachment.encrypted_zip"), "{triggers}");
 }
 
 #[test]
@@ -100,13 +101,13 @@ fn a_pdf_linking_to_an_archive_is_flagged() {
     let pdf = b"%PDF-1.7\n<< /Type /Action /S /URI /URI (http://evil.test/invoice.zip) >>\ntrailer\n";
     let v = parsed("pdflink", &with_attachment("invoice.pdf", pdf, "spf=pass"));
     let note = &v["attachments"][0]["note"];
-    assert_eq!(note["key"], json!("notes.pdf_link"), "note was {note}");
-    assert!(
-        note["arg"].as_str().unwrap().contains("invoice.zip"),
-        "the note has to say which link: {note}"
-    );
+    let said = note["text"]["en"].as_str().unwrap_or("");
+    assert!(said.starts_with("SUSPICIOUS (PDF links to: "), "note was {note}");
+    assert!(said.contains("http://evil.test/invoice.zip"), "the note has to say which link: {note}");
     // Reported as a link, not as a double extension — nothing here has two.
-    assert_ne!(v["attachments"][0]["note"]["key"], json!("notes.double_ext"));
+    let triggers = v["scoring"]["triggers"].to_string();
+    assert!(triggers.contains("attachment.pdf_payload_link"), "{triggers}");
+    assert!(!triggers.contains("double_ext"), "{triggers}");
 }
 
 /// The extension is matched at the end of the path, not anywhere in the URL.
@@ -140,8 +141,8 @@ fn the_newer_executable_extensions_are_caught() {
     for name in ["update.lnk", "report.hta", "settings.cpl"] {
         let v = parsed("newexts", &with_attachment(name, b"whatever", "spf=pass"));
         assert_eq!(
-            v["attachments"][0]["note"]["key"],
-            json!("notes.exe"),
+            v["attachments"][0]["note"]["text"]["en"],
+            json!("SUSPICIOUS (Executable)"),
             "{name} was not treated as executable"
         );
         assert!(v["scoring"]["score"].as_u64().unwrap() >= 50, "{name} scored low");

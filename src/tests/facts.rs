@@ -19,6 +19,8 @@ fn an_address_header_is_taken_apart() {
     let bare = facts::mailbox("norep!y@zimbra.example");
     assert_eq!((bare.name.as_str(), bare.domain.as_str()), ("", "zimbra.example"));
     assert_eq!(facts::mailbox("").address, "");
+    assert!(facts::mailbox("cert.gov.ua@notify-secure.example").local_has_domain);
+    assert!(!m.local_has_domain);
 }
 
 #[test]
@@ -144,7 +146,11 @@ fn a_pdf_gives_up_the_addresses_it_links_to() {
     let pdf = b"%PDF-1.7\n1 0 obj << /Type /Action /S /URI /URI (https://files.example/Update.ZIP) >> endobj\n\
                 2 0 obj (see https://prose.example/not-a-link.zip in the text) endobj\n";
     let f = facts_of(&with_attachment("notice.pdf", pdf, "spf=pass"));
-    assert_eq!(f.attachments[0].uris, vec!["https://files.example/update.zip".to_string()]);
+    let links = &f.attachments[0].links;
+    assert_eq!(links.len(), 1, "{links:?}");
+    assert_eq!(links[0].url, "https://files.example/update.zip");
+    assert_eq!((links[0].path.as_str(), links[0].ext.as_str()), ("/update.zip", "zip"));
+    assert_eq!(f.attachments[0].bytes, pdf.to_vec());
 }
 
 #[test]

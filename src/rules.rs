@@ -21,6 +21,22 @@
 //! score = { each = 2, of = 'count_any(lower(headers.subject), "pressure_words")' }
 //! ```
 //!
+//! A rule may be held against each attachment in turn rather than against the
+//! message as a whole. It then sees that attachment as `a`, gives its points
+//! once for every attachment it holds of, and what it says is written beside
+//! each of them:
+//!
+//! ```toml
+//! [[rule]]
+//! id     = "attachment.hidden_in_archive"
+//! title  = { en = "A program hidden inside an archive" }
+//! over   = "attachments"
+//! score  = 100
+//! when   = 'a.inner.exists(n, names_any(n, "dangerous_ext"))'
+//! note   = { en = "SUSPICIOUS (Hidden: {})" }
+//! detail = 'a.inner.filter(n, names_any(n, "dangerous_ext"))[0]'
+//! ```
+//!
 //! Lists — the extensions, the hosts, the words — are text files beside the
 //! rules, one entry a line, and a rule names the list it means. Adding a host
 //! is a line in a file.
@@ -34,6 +50,8 @@
 //! | `has_any(s, "list")` | an entry of the list appears somewhere in `s` |
 //! | `count_any(s, "list")` | how many entries of the list appear in `s` |
 //! | `ends_any(s, "list")` | `s` ends with an entry of the list |
+//! | `names_any(s, "list")` | a word of `s` ends with an entry: a file name in a line of text |
+//! | `count_each(texts, "list")` | `count_any` of each text, added up |
 //! | `host_in(host, "list")` | the host is an entry, or a subdomain of one |
 //! | `registrable(host)` | `mail.example.co.uk` → `example.co.uk` |
 //! | `carries(s, address)` | `s` holds the address, plainly or as base64 |
@@ -79,6 +97,14 @@ struct Raw {
     severity: Option<String>,
     #[serde(default)]
     when: Option<String>,
+    /// `attachments`: held against each one, as `a`.
+    #[serde(default)]
+    over: Option<String>,
+    /// What is written beside the attachment, with `{}` where `detail` goes.
+    #[serde(default)]
+    note: BTreeMap<String, String>,
+    #[serde(default)]
+    detail: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -105,6 +131,19 @@ struct Rule {
     severity: Option<String>,
     when: Option<Program>,
     score: Score,
+    over_attachments: bool,
+    note: BTreeMap<String, String>,
+    detail: Option<Program>,
+}
+
+/// An attachment a rule held of.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Marked {
+    /// Its place among the message's attachments.
+    pub at: usize,
+    /// What the rule's `detail` came to for it: the name found inside, the
+    /// address linked to.
+    pub detail: String,
 }
 
 /// One rule that held of a message.
@@ -116,6 +155,11 @@ pub struct Hit {
     pub pts: u32,
     /// `critical` or `warning`.
     pub severity: String,
+    /// What is written beside an attachment this rule held of, by language.
+    /// Empty for a rule that has nothing of its own to say there.
+    pub note: BTreeMap<String, String>,
+    /// The attachments it held of, for a rule held against each.
+    pub marked: Vec<Marked>,
 }
 
 impl Hit {
@@ -127,7 +171,29 @@ impl Hit {
             .or_else(|| self.title.get("en"))
             .map_or(self.id.as_str(), String::as_str)
     }
+
+    /// What to write beside an attachment this rule held of: its note, or its
+    /// title when it has none, with the detail put in.
+    pub fn note_in(&self, lang: &str, detail: &str) -> String {
+        let note = self
+            .note
+            .get(lang)
+            .or_else(|| self.note.get("en"))
+            .map_or_else(|| self.title_in(lang), String::as_str);
+        if note.contains("{}") {
+            note.replace("{}", detail)
+        } else if detail.is_empty() {
+            note.to_string()
+        } else {
+            format!("{note}: {detail}")
+        }
+    }
 }
+
+/// A rule as a test reads it: name, title, note, whether the note takes a
+/// detail, and whether it is held over attachments.
+#[cfg(test)]
+pub type Described<'a> = (&'a str, &'a BTreeMap<String, String>, &'a BTreeMap<String, String>, bool, bool);
 
 /// What the rules made of a message.
 #[derive(Debug, Clone, Default)]
@@ -149,7 +215,37 @@ pub struct RuleSet {
     problems: Vec<String>,
 }
 
+/// The rules this module is built with.
+pub(crate) const PACKS: [(&str, &str); 6] = [
+    ("auth", include_str!("../rules/auth.toml")),
+    ("sender", include_str!("../rules/sender.toml")),
+    ("text", include_str!("../rules/text.toml")),
+    ("links", include_str!("../rules/links.toml")),
+    ("html", include_str!("../rules/html.toml")),
+    ("attachments", include_str!("../rules/attachments.toml")),
+];
+
+/// ...and the lists they name.
+pub(crate) const LISTS: [(&str, &str); 11] = [
+    ("archive_ext", include_str!("../rules/lists/archive_ext.txt")),
+    ("credential_asks", include_str!("../rules/lists/credential_asks.txt")),
+    ("credential_objects", include_str!("../rules/lists/credential_objects.txt")),
+    ("dangerous_ext", include_str!("../rules/lists/dangerous_ext.txt")),
+    ("hidden_css", include_str!("../rules/lists/hidden_css.txt")),
+    ("hidden_ext", include_str!("../rules/lists/hidden_ext.txt")),
+    ("legacy_office_ext", include_str!("../rules/lists/legacy_office_ext.txt")),
+    ("macro_ext", include_str!("../rules/lists/macro_ext.txt")),
+    ("password_words", include_str!("../rules/lists/password_words.txt")),
+    ("payload_ext", include_str!("../rules/lists/payload_ext.txt")),
+    ("pressure_words", include_str!("../rules/lists/pressure_words.txt")),
+];
+
 impl RuleSet {
+    /// The rules this module is built with, and nothing else.
+    pub fn builtin() -> RuleSet {
+        RuleSet::from_sources(&PACKS, &LISTS)
+    }
+
     /// Build a set from packs of rules and lists, each named for the messages
     /// about it. Later packs add to earlier ones and cannot replace them: a
     /// rule whose name is taken is left out, and said to have been.
@@ -175,6 +271,7 @@ impl RuleSet {
 
     /// Read every `*.toml` in `dir` as a pack and every `lists/*.txt` as a
     /// list, on top of what this set already holds.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn with_dir(mut self, dir: &Path) -> RuleSet {
         let read = |dir: &Path, ext: &str| -> Vec<(String, String)> {
             let mut out: Vec<(String, String)> = std::fs::read_dir(dir)
@@ -254,6 +351,17 @@ impl RuleSet {
                 max: *max,
             },
         };
+        let over_attachments = match raw.over.as_deref() {
+            None => false,
+            Some("attachments") => true,
+            Some(other) => {
+                return Err(format!("rule `{}`: cannot be held over `{other}`, only `attachments`", raw.id))
+            }
+        };
+        let detail = raw.detail.as_deref().map(|src| program("detail", src)).transpose()?;
+        if detail.is_some() && !over_attachments {
+            return Err(format!("rule `{}`: `detail` is for a rule held over attachments", raw.id));
+        }
         if let Some(severity) = &raw.severity {
             if !matches!(severity.as_str(), "critical" | "warning") {
                 return Err(format!("rule `{}`: severity is `critical` or `warning`", raw.id));
@@ -265,17 +373,32 @@ impl RuleSet {
             severity: raw.severity,
             when,
             score,
+            over_attachments,
+            note: raw.note,
+            detail,
         })
     }
 
     /// What was wrong with the rule files themselves.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn problems(&self) -> &[String] {
         &self.problems
     }
 
     /// The names of the rules held, in the order they are evaluated.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub fn ids(&self) -> Vec<&str> {
         self.rules.iter().map(|r| r.id.as_str()).collect()
+    }
+
+    /// Each rule as it would be shown: its name, title, note, and whether the
+    /// note has a detail to put in.
+    #[cfg(test)]
+    pub fn described(&self) -> Vec<Described<'_>> {
+        self.rules
+            .iter()
+            .map(|r| (r.id.as_str(), &r.title, &r.note, r.detail.is_some(), r.over_attachments))
+            .collect()
     }
 
     /// Hold every rule against a message.
@@ -293,17 +416,28 @@ impl RuleSet {
         };
         let mut total = 0u32;
         for rule in &self.rules {
-            match fire(rule, &context) {
-                Ok(0) => {}
-                Ok(pts) => {
+            let fired = if rule.over_attachments {
+                fire_over(rule, &context, facts)
+            } else {
+                fire(rule, &context).map(|pts| (pts, Vec::new()))
+            };
+            match fired {
+                Ok((0, _)) => {}
+                Ok((pts, marked)) => {
                     total = total.saturating_add(pts);
+                    // By what one attachment is worth, not by how many there
+                    // were: two old Word documents are two warnings, not one
+                    // critical finding.
+                    let each = pts / marked.len().max(1) as u32;
                     verdict.hits.push(Hit {
                         id: rule.id.clone(),
                         title: rule.title.clone(),
                         pts,
                         severity: rule.severity.clone().unwrap_or_else(|| {
-                            if pts >= CRITICAL_FROM { "critical" } else { "warning" }.to_string()
+                            if each >= CRITICAL_FROM { "critical" } else { "warning" }.to_string()
                         }),
+                        note: rule.note.clone(),
+                        marked,
                     });
                 }
                 Err(why) => verdict.problems.push(format!("rule `{}`: {why}", rule.id)),
@@ -344,7 +478,13 @@ impl RuleSet {
         // empty one: a rule that names `dangerous_ext` and is quietly checked
         // against nothing is a rule that never fires and never says so.
         type Lookup = fn(&str, &[String]) -> Cel;
-        let lookups: [(&'static str, Lookup); 5] = [
+        let lookups: [(&'static str, Lookup); 6] = [
+            ("names_any", |s, list| {
+                Cel::Bool(
+                    s.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '|'))
+                        .any(|word| list.iter().any(|e| word.ends_with(e.as_str()))),
+                )
+            }),
             ("in_list", |s, list| Cel::Bool(list.iter().any(|e| e == s))),
             ("has_any", |s, list| Cel::Bool(list.iter().any(|e| s.contains(e.as_str())))),
             ("count_any", |s, list| {
@@ -368,8 +508,52 @@ impl RuleSet {
                 Ok::<Cel, ExecutionError>(lookup(&subject, list))
             })?;
         }
+        let lists = self.lists.clone();
+        context.add_function("count_each", move |Arguments(args): Arguments| {
+            let which = text(&args, 1, "count_each")?;
+            let list = lists
+                .get(which)
+                .ok_or_else(|| ExecutionError::function_error("count_each", format!("there is no list `{which}`")))?;
+            let Some(Cel::List(texts)) = args.first() else {
+                return Err(ExecutionError::function_error("count_each", "argument 1 is not a list of texts"));
+            };
+            let mut n = 0;
+            for t in texts.iter() {
+                let Cel::String(t) = t else {
+                    return Err(ExecutionError::function_error("count_each", "argument 1 is not a list of texts"));
+                };
+                let t = t.to_lowercase();
+                n += list.iter().filter(|e| t.contains(e.as_str())).count();
+            }
+            Ok::<Cel, ExecutionError>(Cel::Int(n as i64))
+        })?;
         Ok(())
     }
+}
+
+/// A rule held against each attachment in turn: its points for every one it
+/// holds of, and which those were.
+fn fire_over(rule: &Rule, context: &Context, facts: &Facts) -> Result<(u32, Vec<Marked>), String> {
+    let mut total = 0u32;
+    let mut marked = Vec::new();
+    for (at, attachment) in facts.attachments.iter().enumerate() {
+        let mut scope = context.new_inner_scope();
+        scope.add_variable("a", attachment).map_err(|e| e.to_string())?;
+        let pts = fire(rule, &scope)?;
+        if pts == 0 {
+            continue;
+        }
+        let detail = match &rule.detail {
+            Some(detail) => match detail.execute(&scope).map_err(|e| format!("`detail`: {e}"))? {
+                Cel::String(s) => s.to_string(),
+                other => return Err(format!("`detail` is not text but {other:?}")),
+            },
+            None => String::new(),
+        };
+        total = total.saturating_add(pts);
+        marked.push(Marked { at, detail });
+    }
+    Ok((total, marked))
 }
 
 /// The points a rule gives this message: none when it does not hold.

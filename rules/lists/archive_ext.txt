@@ -1,0 +1,15 @@
+# What counts as an archive when a message also mentions a password.
+#
+# The modern Office formats are zips, and are here because the check this list
+# came from treated them so. Take them out if "a .docx and the word password"
+# turns out to be ordinary mail where you are.
+.zip
+.rar
+.7z
+.tar
+.gz
+.tgz
+.docx
+.xlsx
+.docm
+.xlsm

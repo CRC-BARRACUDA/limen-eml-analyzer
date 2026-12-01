@@ -65,6 +65,9 @@ pub struct Mailbox {
     pub local: String,
     /// After it.
     pub domain: String,
+    /// The part before the `@` is itself written as a domain:
+    /// `cert.gov.ua@notify.example`.
+    pub local_has_domain: bool,
 }
 
 /// What the receiving server concluded: `pass`, `fail`, `softfail`, … or
@@ -122,7 +125,8 @@ pub struct Link {
     pub text_host: String,
     /// Another destination carried inside this one, or empty.
     pub redirect: String,
-    /// `anchor` for an `<a href>`, `text` for an address in plain text.
+    /// `anchor` for an `<a href>`, `text` for an address in plain text, `pdf`
+    /// for a link object inside an attached PDF.
     pub source: String,
 }
 
@@ -145,8 +149,11 @@ pub struct Attachment {
     pub inner: Vec<String>,
     /// The readable runs of bytes in it.
     pub strings: Vec<String>,
-    /// The addresses of the link objects in it, when it is a PDF.
-    pub uris: Vec<String>,
+    /// What the link objects in it point at, when it is a PDF.
+    pub links: Vec<Link>,
+    /// The file itself — for saving and for hashing, not for the rules.
+    #[serde(skip)]
+    pub bytes: Vec<u8>,
 }
 
 #[derive(Serialize, Default, Debug, Clone)]
@@ -251,6 +258,7 @@ pub fn mailbox(raw: &str) -> Mailbox {
         None => (String::new(), String::new()),
     };
     Mailbox {
+        local_has_domain: links::domain_in_local_part(raw),
         raw: raw.to_string(),
         name,
         address,
@@ -312,7 +320,11 @@ fn attachment(name: String, bytes: &[u8]) -> Attachment {
         .take(MAX_STRINGS)
         .map(|s| s.chars().take(MAX_STRING_LEN).collect())
         .collect();
-    let uris = if is_pdf { pdf_uris(&strings) } else { Vec::new() };
+    let links = if is_pdf {
+        pdf_uris(&strings).iter().map(|u| link(u, "", "pdf")).collect()
+    } else {
+        Vec::new()
+    };
     Attachment {
         ext: exts.last().cloned().unwrap_or_default(),
         exts,
@@ -322,9 +334,10 @@ fn attachment(name: String, bytes: &[u8]) -> Attachment {
         encrypted: looks_zip && (bytes[6] & 1) != 0,
         inner,
         strings,
-        uris,
+        links,
         lower,
         name,
+        bytes: bytes.to_vec(),
     }
 }
 

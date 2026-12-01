@@ -25,6 +25,7 @@ details = "Technical Details"
 cert_msg = "Please contact your organization's security administrator or CERT-UA:"
 cert_contacts = "cert@cert.gov.ua\nincidents@cert.gov.ua\nMon - Thu: 8:00 - 17:00, Fri: 8:00 - 15:45:\n+38 (044) 281-88-25\n+38 (044) 281-88-05\nWeekends & Holidays (24/7):\n+38 (044) 281-88-01"
 cert_pgp = "PGP cert@: 0xB9E60C869CD61EDB (9F3F A615 1B11 89C0 E5D4 00C7 B9E6 0C86 9CD6 1EDB)\nPGP incidents@: 0x4B572C389C069842 (9A94 CF4E 2B98 1893 62EB B80F 4B57 2C38 9C06 9842)"
+rule_problems = "{n} rule(s) could not be evaluated and are not in this score:"
 
 [headers]
 title = "Headers & Auth"
@@ -61,24 +62,6 @@ copied = "Copied to the clipboard."
 copied_defanged = "Copied to the clipboard, defanged."
 no_clipboard = "Nothing was copied: no clipboard tool is available."
 
-[reasons]
-spf = "SPF check failed"
-dkim = "DKIM check failed"
-spoof = "Domain spoofing detected"
-atts = "Suspicious/executable attachments"
-psycho = "Social engineering keywords detected"
-html = "HTML anomalies (hidden text, link mismatch)"
-crypto = "Cryptocurrency wallets found"
-enc_zip = "Encrypted ZIP archive found"
-pwd_arc = "CRITICAL: Archive + Password keyword found"
-double_ext = "CRITICAL: Double extension detected"
-macro = "CRITICAL: Office Macro detected"
-cloaked = "A link hides where it goes (destination listed under IoCs)"
-victim_link = "CRITICAL: a link carries your own address for the page to read"
-credential = "CRITICAL: the message asks you to confirm an account or password"
-impersonation = "Claims to be about your mail domain, sent from another"
-local_part_domain = "The sender's address hides a domain before the @"
-
 [errors]
 empty = "Path cannot be empty."
 not_found = "Item not found."
@@ -91,17 +74,10 @@ osint_empty = "The reputation provider returned nothing — that is not the same
 
 # What the analyst reads in the Note column. Written by the parser, which has
 # no locale, so it names one of these; `{}` is the name found inside the file.
+# What stands beside an attachment no rule had anything to say about. What a
+# rule says about one is written in the rule.
 [notes]
 ok = "OK"
-exe = "SUSPICIOUS (Executable)"
-double_ext = "SUSPICIOUS (Double extension)"
-macro_format = "SUSPICIOUS (Macro-enabled format)"
-legacy_office = "WARNING (Legacy Office format)"
-enc_zip = "WARNING (Encrypted ZIP)"
-macro = "CRITICAL (Office macro detected)"
-pdf_link = "SUSPICIOUS (PDF links to: {})"
-hidden = "SUSPICIOUS (Hidden: {})"
-in_archive = "SUSPICIOUS (Archive contains: {})"
 
 [report]
 title = "EML Triage Report"

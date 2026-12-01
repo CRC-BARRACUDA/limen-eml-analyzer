@@ -1,0 +1,13 @@
+# What the markup does that the reader cannot see.
+schema = 1
+
+[[rule]]
+id    = "html.hidden_text"
+title = { en = "HTML anomalies (hidden text)", uk = "Аномалії HTML (прихований текст)" }
+score = { each = 20, of = 'size(body.parts.filter(p, p.kind == "html" && has_any(p.text, "hidden_css")))' }
+
+# Shown one address, linked to another.
+[[rule]]
+id    = "html.link_mismatch"
+title = { en = "HTML anomalies (the link shown is not the link given)", uk = "Аномалії HTML (підміна посилань)" }
+score = { each = 20, of = 'size(links.filter(l, l.text_host != "" && l.text_host != l.host))' }

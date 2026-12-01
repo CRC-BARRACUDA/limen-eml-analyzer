@@ -18,11 +18,64 @@ Provides the `eml.triage` capability.
   * **Impersonating your own mail domain.** A message about your `example.org` mailbox that came from somewhere else entirely. Your own IT department writes from your own domain.
 * **Heuristic Scoring Engine:** Generates an aggregated 0-100 Risk Score based on HTML anomalies (zero-font, transparent colors, display toggles) and social engineering triggers (urgency, panic, authoritative lures).
 
+## Rules
+
+What a message scores is decided by rules, and the rules are files: `rules/*.toml`, with the lists they name in `rules/lists/*.txt`. The parser only reads the message into *facts* — who it says it is from, where its links go, what its attachments are called and what is inside them — and has no opinion of its own.
+
+A rule is a name, a condition over those facts and what it is worth:
+
+```toml
+[[rule]]
+id    = "auth.spf"
+title = { en = "SPF check failed", uk = "Перевірка SPF не пройдена" }
+score = 15
+when  = 'auth.spf != "pass"'
+```
+
+* **`when`** is an expression in [CEL](https://github.com/cel-expr/cel-spec): comparisons, `&&`, `||`, and `exists` / `all` / `filter` over lists. It can reach nothing but the facts and cannot run for ever.
+* **`score`** is a number, or so many points for each thing counted: `score = { each = 2, of = 'count_any(headers.subject, "pressure_words")' }`, with an optional `max`.
+* **`severity`** is `critical` or `warning`. Left out, a rule is critical from 50 points.
+* **`over = "attachments"`** holds the rule against each attachment in turn, as `a`; it then gives its points once for each one it holds of, and its `note` is written beside them. `detail` is an expression whose text goes where the note has `{}`.
+* The score is the sum, stopped at 100.
+
+The facts a condition can ask about:
+
+| | |
+|---|---|
+| `headers` | `subject`, `message_id`, and `from`, `reply_to`, `to`, `return_path` — each with `raw`, `name`, `address`, `local`, `domain`, `local_has_domain` |
+| `auth` | `spf`, `dkim`, `dmarc`: `pass`, `fail`, … or `none` |
+| `filters` | `symbols`: the tests the receiving server's spam filter says fired |
+| `body` | `text` (as written), `visible` (as read), `html_only`, and `parts` — each with `kind`, `text`, `visible` |
+| `links` | each with `url`, `host`, `domain`, `path`, `ext`, `query`, `fragment`, `text`, `text_host`, `redirect`, `source` |
+| `attachments` | each with `name`, `lower`, `ext`, `exts`, `size`, `md5`, `is_zip`, `encrypted`, `inner`, `strings`, `links` |
+| `iocs` | `ips`, `urls`, `emails`, `wallets` |
+
+And what it can call beyond CEL's own functions:
+
+| | |
+|---|---|
+| `lower(s)` | lower case, in any alphabet |
+| `in_list(s, "list")` | `s` is an entry of the list |
+| `has_any(s, "list")` | an entry of the list appears somewhere in `s` |
+| `count_any(s, "list")` | how many entries of the list appear in `s` |
+| `count_each(texts, "list")` | `count_any` of each text, added up |
+| `ends_any(s, "list")` | `s` ends with an entry |
+| `names_any(s, "list")` | a word of `s` ends with an entry: a file name in a line of text |
+| `host_in(host, "list")` | the host is an entry, or a subdomain of one |
+| `registrable(host)` | `mail.example.co.uk` → `example.co.uk` |
+| `carries(s, address)` | `s` holds the address, plainly or as base64 |
+
+A list is one entry a line, compared in lower case, with `#` starting a comment.
+
+A rule that does not parse, names a list that is not there, or fails on a message does not fire and is listed on the dashboard under the score; the others still run.
+
+The rules are compiled into the library, so changing one today means building the module again.
+
 ## API Methods
 
 | Method | Description |
 |---|---|
-| `scan` | Returns a complete analysis JSON containing `eml_hash`, `headers`, `scoring`, `iocs`, and `attachments`. |
+| `scan` | Returns a complete analysis JSON containing `eml_hash`, `headers`, `scoring` (the score, each rule that fired with its title and points, and any rule that could not be evaluated), `iocs`, and `attachments`. |
 | `ui` | The landing view: a native File Picker with drag-and-drop support. |
 | `dashboard` | Visual report rendering the final Risk Score and a detailed breakdown of triggered heuristics. |
 | `view_iocs` / `view_atts` | Interactive data tables for extracted IoCs and attachments with contextual actions (e.g., Save to disk, Extract Strings). |

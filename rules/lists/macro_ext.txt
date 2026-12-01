@@ -1,0 +1,4 @@
+# Office formats that exist to carry macros.
+.docm
+.xlsm
+.pptm
