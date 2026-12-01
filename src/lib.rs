@@ -6,10 +6,16 @@ use limen_sdk_rust::{export_module, json, rpc, Catalog, Handler, Host, RpcError,
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
 mod clipboard;
+// Not yet what the score is made of: the rules take over from `scoring` once
+// every check it makes has been written as one.
+#[allow(dead_code)]
+mod facts;
 mod headers;
 mod ioc;
 mod links;
 mod parser;
+#[allow(dead_code)]
+mod rules;
 mod scoring;
 
 fn catalog() -> &'static Catalog {

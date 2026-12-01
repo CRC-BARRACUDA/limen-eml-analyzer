@@ -21,3 +21,6 @@ hex = "0.4"
 base64 = "0.22"
 regex = "1.10"
 zip = { version = "0.6", default-features = false }
+cel = { version = "0.16", default-features = false, features = ["regex"] }
+toml = "0.8"
+serde = { version = "1", features = ["derive"] }

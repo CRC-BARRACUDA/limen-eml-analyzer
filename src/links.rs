@@ -92,8 +92,17 @@ pub fn fragment_carries(url: &str, address: &str) -> bool {
     let Some((_, fragment)) = url.split_once('#') else {
         return false;
     };
+    carries(fragment, address)
+}
+
+/// Whether `text` holds `address`: written out, percent-encoded, or as base64
+/// in either alphabet.
+pub fn carries(text: &str, address: &str) -> bool {
+    if address.is_empty() {
+        return false;
+    }
     let address = address.to_ascii_lowercase();
-    let fragment = percent_decode(fragment);
+    let fragment = percent_decode(text);
     if fragment.to_ascii_lowercase().contains(&address) {
         return true;
     }

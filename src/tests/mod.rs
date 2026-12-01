@@ -8,6 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 
 mod auth;
 mod copying;
+mod facts;
 mod i18n;
 mod indicators;
 mod links;
@@ -15,6 +16,7 @@ mod names;
 mod parse;
 mod report;
 mod risk;
+mod rules;
 mod views;
 
 /// A message that should worry nobody: authenticated, plain text, no files.
@@ -98,4 +100,53 @@ pub fn catalog_keys(toml: &str) -> Vec<String> {
         }
     }
     out
+}
+
+/// Text as a mail client that cannot say it in its charset writes it: every
+/// letter outside ASCII as a numbered entity.
+pub fn as_entities(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_ascii() { c.to_string() } else { format!("&#{};", c as u32) })
+        .collect()
+}
+
+/// The "your mailbox is blocked" lure, as it arrives: sent from a real
+/// mailbox somebody broke into — so SPF, DKIM and DMARC all pass — under the
+/// name of the mail system, with one link to a page on free storage, the
+/// recipient's own address in the subject, and the text spelled in entities so
+/// that the markup never says the words.
+pub fn mailbox_lure() -> String {
+    let say = as_entities;
+    format!(
+        "Return-Path: <m.user@university.example>\r\n\
+         Authentication-Results: mx1.oda.example.gov.ua;\tdkim=pass header.d=university.example header.s=dkim;\t\
+         spf=pass (mx1: domain of m.user@university.example designates 192.0.2.10 as permitted sender) \
+         smtp.mailfrom=m.user@university.example;\tdmarc=pass (policy=quarantine) header.from=university.example\r\n\
+         X-Spam-Status: No, score=2.102 tagged_above=2 required=6.2 tests=[ALL_TRUSTED=-1, HTML_MESSAGE=0.001, \
+         MIME_HTML_ONLY=0.1] autolearn=no\r\n\
+         Reply-To: norep!y@zimbra.example\r\n\
+         From: Z!mbra  Inc <m.user@university.example>\r\n\
+         To: clerk@oda.example.gov.ua\r\n\
+         Subject: clerk@oda.example.gov.ua  {subject}\r\n\
+         Message-ID: <20261129153211.614A5F2D7DB0E0EB@university.example>\r\n\
+         MIME-Version: 1.0\r\n\
+         Content-Type: text/html; charset=\"iso-8859-1\"\r\n\
+         X-Spamd-Result: default: False [4.83 / 15.00];\tRBL_SPAMHAUS_CSS(2.00)[192.0.2.10:from];\t\
+         HAS_GOOGLE_FIREBASE_URL(2.00)[];\tRECEIVED_SPAMHAUS_XBL(1.00)[198.51.100.7:received];\tMIME_HTML_ONLY(0.20)[]\r\n\
+         \r\n\
+         <HTML><HEAD><META name=GENERATOR content=\"MSHTML 11.00\"><STYLE>p {{ FONT-SIZE: small }}</STYLE></HEAD>\r\n\
+         <body style=\"MARGIN: 0.5em\"><SPAN style=\"FONT-SIZE: small\">{attention}:&nbsp;clerk@oda.example.gov.ua&nbsp;</SPAN>\r\n\
+         <BR><SPAN>Zimbra Webmail {blocks}</SPAN><BR>\r\n\
+         <SPAN>{resolve}</SPAN><BR>\r\n\
+         &lt;clerk@oda.example.gov.ua\r\n\
+         <A href=\"https://firebasestorage.googleapis.com/v0/b/some-bucket.appspot.com/o/RT-2nd-CNFM-0001.html?alt=media&amp;token=0000\">\
+         <FONT color=#ffffff>{button} &gt;</FONT></A><BR>\r\n\
+         {regards}, &copy; 2026 Zimbra Inc.</body></HTML>\r\n",
+        subject = "=?utf-8?B?0JLQuNC/0YDQsNCy0YLQtSDRhtGOINC/0YDQvtCx0LvQtdC80YMg0LfQsNGA0LDQtw==?=",
+        attention = say("Увага"),
+        blocks = say("блокує доставку нових електронних листів до вашої папки «Вхідні»."),
+        resolve = say("Вирішіть цю проблему зараз, щоб усі листи, які очікують на доставку, потрапили до вашої папки."),
+        button = say("Вирішити зараз"),
+        regards = say("З повагою"),
+    )
 }
