@@ -68,9 +68,24 @@ impl Handler for EmlAnalyzer {
             self.rules_looked_for = true;
             use_installed_rules(host);
         }
+        // Newer rules downloaded in the background are taken up by whichever
+        // call comes next — so a message opened a moment later is scored
+        // with them.
+        let updated = take_up_fetched_rules(host, &lang);
 
         match method {
-            "ui" => Ok(self.idle_view(&lang)),
+            "ui" | "rules_check" => {
+                // Opening the module's own screen is what looks for newer
+                // rules; a scan asked for by another module does not.
+                if let Some(dir) = host.module_dir() {
+                    update::check_in_background(pack::store(&dir));
+                }
+                let view = self.idle_view(&lang);
+                Ok(match updated {
+                    Some(said) => notice(view, "ok", said),
+                    None => view,
+                })
+            }
             "update_rules" => Ok(self.update_rules(host, &lang)),
             "scan" => Ok(self.scan(&params, &lang)),
             "dashboard" => Ok(self.render_dashboard(has_osint, has_report, &lang)),
@@ -101,6 +116,38 @@ fn use_installed_rules(host: &Host) {
     }
 }
 
+/// Check and install the release the background download fetched, if it has
+/// finished. `Some`: newer rules are now in use, and what to tell the user.
+/// Anything else is said to the console only — nobody asked for this check,
+/// so nobody is shown an error for it.
+fn take_up_fetched_rules(host: &Host, lang: &str) -> Option<String> {
+    match update::fetched()? {
+        Ok(()) => {}
+        Err(why) => {
+            host.log(&format!("[rules] no check for newer rules: {why}"));
+            return None;
+        }
+    }
+    let dir = host.module_dir()?;
+    let in_use = pack::active();
+    let version = pack::Version::parse(&in_use.version).unwrap_or_else(pack::Version::builtin);
+    let verify = |file: &str, signature: &str| host.verify_team_signature(file, signature).map(|by| by.name).map_err(|e| e.message);
+    match update::install(&pack::store(&dir), &version, verify) {
+        Ok(update::Outcome::Updated(rules)) => {
+            let who = rules.signed_by.clone().unwrap_or_else(|| "?".into());
+            host.log(&format!("[rules] updated to rules {}, signed by {who}", rules.version));
+            let said = catalog().tr(lang, "rules.updated").replace("{v}", &rules.version).replace("{who}", &who);
+            pack::activate(rules);
+            Some(said)
+        }
+        Ok(update::Outcome::Current) => None,
+        Err(why) => {
+            host.log(&format!("[rules] the newer rules were not taken: {why}"));
+            None
+        }
+    }
+}
+
 /// Which rules a score was, or will be, made with: one quiet line.
 fn rules_line(version: &str, signed_by: Option<&str>, lang: &str) -> String {
     let t = |k: &str| catalog().tr(lang, k);
@@ -124,18 +171,30 @@ impl EmlAnalyzer {
     fn idle_view(&self, lang: &str) -> Value {
         let t = |k: &str| catalog().tr(lang, k);
         let rules = pack::active();
-        window(
+        let checking = update::checking();
+        let mut about_rules = vec![label(rules_line(&rules.version, rules.signed_by.as_deref(), lang)).weak()];
+        if checking {
+            about_rules.push(label(t("rules.checking")).weak());
+        } else {
+            about_rules.push(button(t("ui.update_rules"), "eml.triage", "update_rules"));
+        }
+        let mut view = window(
             t("ui.title"),
             vec![
                 file("file_path").label(t("ui.path")).browse(t("ui.browse")),
                 button(t("ui.scan"), "eml.triage", "scan").primary(),
                 separator(),
-                row(vec![
-                    label(rules_line(&rules.version, rules.signed_by.as_deref(), lang)).weak(),
-                    button(t("ui.update_rules"), "eml.triage", "update_rules"),
-                ]),
+                row(about_rules),
             ],
-        )
+        );
+        // While the background check is going, the screen asks again every
+        // second, so the line above changes by itself when it is done.
+        if checking {
+            if let Value::Object(v) = &mut view {
+                v.insert("auto".into(), json!({ "capability": "eml.triage", "method": "rules_check", "args": {}, "every_ms": 1000 }));
+            }
+        }
+        view
     }
 
     /// Fetch the latest release of the rules and take it up if it is the
@@ -146,6 +205,11 @@ impl EmlAnalyzer {
         let Some(dir) = host.module_dir() else {
             return notice(self.idle_view(lang), "error", t("rules.no_folder"));
         };
+        // The button is not on the screen while the background check runs,
+        // but the method can still be called.
+        if update::checking() {
+            return self.idle_view(lang);
+        }
         let in_use = pack::active();
         let version = pack::Version::parse(&in_use.version).unwrap_or_else(pack::Version::builtin);
         let verify = |file: &str, signature: &str| {

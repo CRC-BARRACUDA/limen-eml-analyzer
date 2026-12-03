@@ -76,7 +76,7 @@ A rule that does not parse, names a list that is not there, or fails on a messag
 The library is built with a set of rules (`rules/`, version in `rules/VERSION`), and that is what a fresh install scores with. Newer rules are released on their own, at [`CRC-BARRACUDA/eml-analyzer-rules`](https://github.com/CRC-BARRACUDA/eml-analyzer-rules), without a new build of the module:
 
 - A release is a tag with two files attached: `rules.zip` — the repository's `rules/` folder, with its `VERSION`, made without compression (`git archive --format=zip -0`) — and `rules.zip.sig`, the team's detached OpenPGP signature of it.
-- **Update rules** on the start screen downloads the latest release. Limen checks the signature against the team's keys built into it; only then is the archive opened. Unsigned, signed by another key, or changed after signing: it is discarded and the rules in use stay.
+- The latest release is looked for in the background once each time the module is loaded, when its screen is first opened, and whenever **Update rules** is pressed. Limen checks the signature against the team's keys built into it; only then is the archive opened. Unsigned, signed by another key, or changed after signing: it is discarded and the rules in use stay.
 - A release is taken only if it is newer than the rules in use, so an old signed release cannot be replayed to remove a rule. It replaces the built-in rules whole.
 - The two files are kept as downloaded under `tools/rules/` in the module's folder and verified again each time the module loads. Nothing is unpacked to disk, and no unsigned folder of rules is read.
 - The start screen and the dashboard say which rules are in use: `Rules 1.0.0 (built in)` or `Rules 1.4.0, signed by CRC-BARRACUDA`.
@@ -89,7 +89,7 @@ Updating needs a Limen that can check a signature for a module (`host.verify_tea
 |---|---|
 | `scan` | Returns a complete analysis JSON containing `eml_hash`, `headers`, `scoring` (the score, each rule that fired with its title and points, and any rule that could not be evaluated), `iocs`, and `attachments`. |
 | `ui` | The landing view: a native File Picker with drag-and-drop support. |
-| `update_rules` | Downloads the latest signed release of the rules and takes it up if it is the team's and newer. The only method that reaches the network. |
+| `update_rules` | Downloads the latest signed release of the rules and takes it up if it is the team's and newer. With `ui`, which starts the same check in the background once, the only method that reaches the network. |
 | `dashboard` | Visual report rendering the final Risk Score and a detailed breakdown of triggered heuristics. |
 | `view_iocs` / `view_atts` | Interactive data tables for extracted IoCs and attachments with contextual actions (e.g., Save to disk, Extract Strings). |
 | `copy_ioc` | Copies one indicator to the clipboard — its value alone, or defanged (`hxxps://evil[.]test/…`) so that nothing it is pasted into makes a link of it. On the right-click menu of every indicator. |
@@ -104,7 +104,8 @@ filesystem = ["<user-selected>"]
 # Copying an indicator through the desktop's clipboard tool, and the system's
 # curl for "Update rules".
 subprocess = true
-# "Update rules" only: the latest signed release of the rules, from GitHub.
+# The latest signed release of the rules, from GitHub: looked for when the
+# module's screen is first opened, and on "Update rules".
 # Nothing about a message is sent anywhere.
 network = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
 ```

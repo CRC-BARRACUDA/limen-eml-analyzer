@@ -88,3 +88,25 @@ fn the_start_screen_offers_the_update() {
     let said = EmlAnalyzer::default().idle_view("en").to_string();
     assert!(said.contains("Update rules") && said.contains("update_rules"), "{said}");
 }
+
+#[test]
+fn a_download_and_its_install_are_two_steps() {
+    // What the background check does: fetch off to the side, install later.
+    let store = store("two-steps");
+    update::download(&store, serving(release("9000.4.0"))).unwrap();
+    assert!(pack::installed(&store, team).unwrap().is_none(), "downloaded is not installed");
+    assert!(matches!(update::install(&store, &v("1.0.0"), team), Ok(Outcome::Updated(_))));
+    assert_eq!(pack::installed(&store, team).unwrap().unwrap().version, "9000.4.0");
+
+    // A download that fails leaves nothing to install.
+    let offline = |_: &str, _: &Path| -> Result<(), String> { Err("the download did not get there".into()) };
+    assert!(update::download(&store, offline).is_err());
+    assert!(!store.join("incoming").exists());
+    assert!(update::install(&store, &v("9000.4.0"), team).is_err());
+}
+
+#[test]
+fn the_start_screen_waits_for_nothing_when_no_check_is_running() {
+    let view = EmlAnalyzer::default().idle_view("en");
+    assert!(view.get("auto").is_none(), "no asking again: {view}");
+}

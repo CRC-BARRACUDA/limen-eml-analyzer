@@ -24,8 +24,9 @@ filesystem = ["<user-selected>"]
 # Copying an indicator: on Linux and macOS the clipboard is reached through the
 # desktop's own tool (wl-copy, xclip, xsel; pbcopy). Nothing else is spawned.
 subprocess = true
-# "Update rules" downloads the latest signed release of the rules from their
-# repository, github.com/CRC-BARRACUDA/eml-analyzer-rules, with the system's
-# curl — only when the button is pressed. Nothing about a message is sent:
-# opening and scoring one never reaches the network.
+# The latest signed release of the rules is downloaded from their repository,
+# github.com/CRC-BARRACUDA/eml-analyzer-rules, with the system's curl: once
+# when the module's screen is first opened, and when "Update rules" is pressed.
+# Nothing about a message is sent: opening and scoring one never reaches the
+# network.
 network = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]

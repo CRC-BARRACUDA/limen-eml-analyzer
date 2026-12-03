@@ -63,6 +63,7 @@ copy_defanged = "Copy defanged"
 [rules]
 updated = "Rules updated to {v}, signed by {who}."
 current = "The rules are up to date: {v}."
+checking = "checking for newer rules…"
 failed = "The rules were not updated:"
 no_folder = "The rules cannot be updated: the module has no folder of its own here."
 old_limen = "this version of Limen cannot check a signature for a module; update Limen first"
