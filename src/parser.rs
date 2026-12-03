@@ -6,24 +6,14 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::sync::OnceLock;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use limen_sdk_rust::{json, Value};
 use mailparse::parse_mail;
 use md5::{Digest, Md5};
 
-use crate::rules::{Hit, RuleSet};
-use crate::{facts, headers, ioc};
-
-/// The rules a message is held against.
-///
-/// Read once: compiling them is the expensive part, and they do not change
-/// while the module is loaded.
-fn rules() -> &'static RuleSet {
-    static RULES: OnceLock<RuleSet> = OnceLock::new();
-    RULES.get_or_init(RuleSet::builtin)
-}
+use crate::rules::Hit;
+use crate::{facts, headers, ioc, pack};
 
 pub fn parse(path: &str) -> Result<Value, String> {
     let content = fs::read(path).map_err(|e| format!("{}", e))?;
@@ -31,7 +21,8 @@ pub fn parse(path: &str) -> Result<Value, String> {
     let eml_hash = hex::encode(Md5::digest(&content));
 
     let facts = facts::gather(&mail);
-    let verdict = rules().evaluate(&facts);
+    let active = pack::active();
+    let verdict = active.rules.evaluate(&facts);
 
     // The destination of a cloaked link is the one thing the analyst has to be
     // able to read, so it goes in with the indicators as well as in the score.
@@ -70,6 +61,8 @@ pub fn parse(path: &str) -> Result<Value, String> {
             "score": verdict.score,
             "triggers": triggers,
             "problems": verdict.problems,
+            // Which rules made this score: a report has to be able to say.
+            "rules": { "version": active.version, "signed_by": active.signed_by },
         },
         "iocs": iocs,
         "attachments": attachments,

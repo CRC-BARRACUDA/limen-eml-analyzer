@@ -25,6 +25,8 @@ details = "Technical Details"
 cert_msg = "Please contact your organization's security administrator or CERT-UA:"
 cert_contacts = "cert@cert.gov.ua\nincidents@cert.gov.ua\nMon - Thu: 8:00 - 17:00, Fri: 8:00 - 15:45:\n+38 (044) 281-88-25\n+38 (044) 281-88-05\nWeekends & Holidays (24/7):\n+38 (044) 281-88-01"
 cert_pgp = "PGP cert@: 0xB9E60C869CD61EDB (9F3F A615 1B11 89C0 E5D4 00C7 B9E6 0C86 9CD6 1EDB)\nPGP incidents@: 0x4B572C389C069842 (9A94 CF4E 2B98 1893 62EB B80F 4B57 2C38 9C06 9842)"
+rules_builtin = "Rules {v} (built in)"
+rules_signed = "Rules {v}, signed by {who}"
 rule_problems = "{n} rule(s) could not be evaluated and are not in this score:"
 
 [headers]

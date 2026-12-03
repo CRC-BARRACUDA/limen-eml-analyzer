@@ -301,37 +301,3 @@ when = 'attachments.all(a, a.strings.all(s, a.strings.all(t, s != t + "x")))'
     assert!(verdict.problems.iter().any(|p| p.contains("quadratic")), "{:?}", verdict.problems);
     assert!(started.elapsed().as_secs() < 5, "stopped by the budget, not by finishing");
 }
-
-#[test]
-fn rules_and_lists_are_read_from_a_folder_on_top_of_those_built_in() {
-    let dir = std::env::temp_dir().join("eml-analyzer-tests").join("rules-folder");
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(dir.join("lists")).unwrap();
-    std::fs::write(dir.join("lists/free_hosting.txt"), "pages.dev\n").unwrap();
-    std::fs::write(dir.join("lists/mine.txt"), "university.example\n").unwrap();
-    std::fs::write(
-        dir.join("local.toml"),
-        "[[rule]]\nid = \"mine.sender\"\nscore = 5\nwhen = 'in_list(headers.from.domain, \"mine\")'\n\n\
-         [[rule]]\nid = \"hosted\"\nscore = 99\nwhen = 'true'\n",
-    )
-    .unwrap();
-    std::fs::write(dir.join("notes.md"), "not a pack").unwrap();
-
-    let set = set("[[rule]]\nid = \"hosted\"\nscore = 1\nwhen = 'links.exists(l, host_in(l.host, \"free_hosting\"))'\n")
-        .with_dir(&dir);
-    assert_eq!(set.ids(), vec!["hosted", "mine.sender"]);
-    assert!(set.problems().iter().any(|p| p.contains("local: rule `hosted` is already defined")));
-
-    let verdict = set.evaluate(&facts_of(&mailbox_lure()));
-    assert_eq!(verdict.score, 6, "the built-in rule was not replaced, and the folder's own was added");
-
-    // A list of the same name is added to, not replaced.
-    let on_pages = facts_of(
-        "From: a@example.org\r\nTo: b@example.org\r\nSubject: s\r\nContent-Type: text/html\r\n\r\n<a href=\"https://x.pages.dev/\">x</a>\r\n",
-    );
-    assert_eq!(set.evaluate(&on_pages).score, 1);
-
-    // A folder that is not there changes nothing.
-    let same = set.with_dir(&dir.join("absent"));
-    assert_eq!(same.ids(), vec!["hosted", "mine.sender"]);
-}

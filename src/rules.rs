@@ -59,7 +59,6 @@
 //! | `carries(s, address)` | `s` holds the address, plainly or as base64 |
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::Path;
 use std::sync::Arc;
 
 use cel::extractors::Arguments;
@@ -278,38 +277,6 @@ impl RuleSet {
             set.add_pack(name, text);
         }
         set
-    }
-
-    /// Read every `*.toml` in `dir` as a pack and every `lists/*.txt` as a
-    /// list, on top of what this set already holds.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn with_dir(mut self, dir: &Path) -> RuleSet {
-        let read = |dir: &Path, ext: &str| -> Vec<(String, String)> {
-            let mut out: Vec<(String, String)> = std::fs::read_dir(dir)
-                .into_iter()
-                .flatten()
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|e| e == ext))
-                .filter_map(|p| {
-                    let stem = p.file_stem()?.to_string_lossy().into_owned();
-                    Some((stem, std::fs::read_to_string(&p).ok()?))
-                })
-                .collect();
-            // In a fixed order, so which of two rules of one name is kept does
-            // not depend on how the disk lists them.
-            out.sort();
-            out
-        };
-        let mut lists = (*self.lists).clone();
-        for (name, text) in read(&dir.join("lists"), "txt") {
-            lists.entry(name).or_default().extend(list_entries(&text));
-        }
-        self.lists = Arc::new(lists);
-        for (name, text) in read(dir, "toml") {
-            self.add_pack(&name, &text);
-        }
-        self
     }
 
     fn add_pack(&mut self, name: &str, text: &str) {

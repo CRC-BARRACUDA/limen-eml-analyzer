@@ -10,6 +10,7 @@ mod facts;
 mod headers;
 mod ioc;
 mod links;
+mod pack;
 mod parser;
 mod rules;
 
@@ -46,6 +47,8 @@ fn safe_name(declared: &str) -> String {
 struct EmlAnalyzer {
     last_scan: Value,
     last_attachments: HashMap<String, Value>,
+    /// Whether the folder of installed rules has been looked in yet.
+    rules_looked_for: bool,
 }
 
 impl Handler for EmlAnalyzer {
@@ -60,6 +63,10 @@ impl Handler for EmlAnalyzer {
         // report module installed while this tab is open should make the button
         // appear on the next draw.
         let has_report = host.has_capability("report.build");
+        if !self.rules_looked_for {
+            self.rules_looked_for = true;
+            use_installed_rules(host);
+        }
 
         match method {
             "ui" => Ok(self.idle_view(&lang)),
@@ -77,6 +84,30 @@ impl Handler for EmlAnalyzer {
     }
 }
 
+/// Take up the release of the rules that is installed, if there is one and it
+/// is the team's. Otherwise the built-in rules stay, and the console says why.
+fn use_installed_rules(host: &Host) {
+    let Some(dir) = host.module_dir() else { return };
+    let verify = |file: &str, signature: &str| host.verify_team_signature(file, signature).map(|by| by.name).map_err(|e| e.message);
+    match pack::installed(&pack::store(&dir), verify) {
+        Ok(Some(rules)) => {
+            host.log(&format!("[rules] using rules {}, signed by {}", rules.version, rules.signed_by.as_deref().unwrap_or("?")));
+            pack::activate(rules);
+        }
+        Ok(None) => {}
+        Err(why) => host.log(&format!("[rules] the installed rules are not used, the built-in ones are: {why}")),
+    }
+}
+
+/// Which rules a score was, or will be, made with: one quiet line.
+fn rules_line(version: &str, signed_by: Option<&str>, lang: &str) -> String {
+    let t = |k: &str| catalog().tr(lang, k);
+    match signed_by {
+        Some(who) => t("ui.rules_signed").replace("{v}", version).replace("{who}", who),
+        None => t("ui.rules_builtin").replace("{v}", version),
+    }
+}
+
 /// One line of a report's summary, as `name: value`.
 ///
 /// The name is taken as it is written for the screen, where several of these
@@ -90,11 +121,13 @@ fn figure(name: &str, value: &str) -> String {
 impl EmlAnalyzer {
     fn idle_view(&self, lang: &str) -> Value {
         let t = |k: &str| catalog().tr(lang, k);
+        let rules = pack::active();
         window(
             t("ui.title"),
             vec![
                 file("file_path").label(t("ui.path")).browse(t("ui.browse")),
                 button(t("ui.scan"), "eml.triage", "scan").primary(),
+                label(rules_line(&rules.version, rules.signed_by.as_deref(), lang)).weak(),
             ],
         )
     }
@@ -264,6 +297,12 @@ impl EmlAnalyzer {
             for p in scoring.get("problems").and_then(Value::as_array).into_iter().flatten() {
                 widgets.push(label(format!("      {}", p.as_str().unwrap_or(""))).weak());
             }
+        }
+
+        if let Some(rules) = scoring.get("rules") {
+            let version = rules.get("version").and_then(Value::as_str).unwrap_or("");
+            let signed_by = rules.get("signed_by").and_then(Value::as_str);
+            widgets.push(label(rules_line(version, signed_by, lang)).weak());
         }
 
         widgets.push(separator());

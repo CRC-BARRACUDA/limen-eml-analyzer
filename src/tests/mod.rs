@@ -14,6 +14,7 @@ mod indicators;
 mod links;
 mod lures;
 mod names;
+mod pack;
 mod parse;
 mod report;
 mod risk;
