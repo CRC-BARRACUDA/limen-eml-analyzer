@@ -1,0 +1,45 @@
+# What is said to be wrong with the mailbox.
+блокує доставку
+заблоковано доставку
+очікують на доставку
+очікують доставки
+не доставлено
+не були доставлені
+скринька переповнена
+скриньку переповнено
+буде деактивовано
+буде заблоковано
+буде призупинено
+буде видалено
+термін дії пароля
+пароль закінчується
+блокирует доставку
+ожидают доставки
+не были доставлены
+ящик переполнен
+будет заблокирован
+будет отключен
+срок действия пароля
+blocking delivery
+blocked from delivery
+pending messages
+pending emails
+pending incoming
+messages on hold
+held messages
+undelivered messages
+undelivered emails
+failed to deliver
+mailbox is full
+mailbox is almost full
+storage is full
+quota exceeded
+exceeded your quota
+exceeded its quota
+will be deactivated
+will be suspended
+will be closed
+will be terminated
+password expires
+password will expire
+password is about to expire

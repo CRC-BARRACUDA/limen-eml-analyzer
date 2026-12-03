@@ -333,12 +333,3 @@ fn the_worst_message_still_scores_one_hundred() {
         assert!(ids(&v).contains(&id), "{id} did not fire: {:?}", ids(&v));
     }
 }
-
-/// The lure this rule system was started for. What the old checks made of it
-/// is what these rules make of it — the ones that see through it come next.
-#[test]
-fn the_mailbox_lure_scores_what_the_old_checks_gave_it() {
-    let v = judged(&mailbox_lure());
-    assert_eq!(ids(&v), vec!["sender.reply_to", "sender.names_recipient_domain"]);
-    assert_eq!(v.score, 50);
-}

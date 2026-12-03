@@ -12,6 +12,7 @@ mod facts;
 mod i18n;
 mod indicators;
 mod links;
+mod lures;
 mod names;
 mod parse;
 mod report;

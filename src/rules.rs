@@ -52,6 +52,8 @@
 //! | `ends_any(s, "list")` | `s` ends with an entry of the list |
 //! | `names_any(s, "list")` | a word of `s` ends with an entry: a file name in a line of text |
 //! | `count_each(texts, "list")` | `count_any` of each text, added up |
+//! | `like_any(s, "list")` | as `has_any`, seeing through a symbol or a look-alike letter: `Z!mbra`, `Мicrosoft` |
+//! | `swapped(s)` | a `!`, `\|` or `$` stands between two letters of `s` |
 //! | `host_in(host, "list")` | the host is an entry, or a subdomain of one |
 //! | `registrable(host)` | `mail.example.co.uk` → `example.co.uk` |
 //! | `carries(s, address)` | `s` holds the address, plainly or as base64 |
@@ -216,25 +218,34 @@ pub struct RuleSet {
 }
 
 /// The rules this module is built with.
-pub(crate) const PACKS: [(&str, &str); 6] = [
+pub(crate) const PACKS: [(&str, &str); 7] = [
     ("auth", include_str!("../rules/auth.toml")),
     ("sender", include_str!("../rules/sender.toml")),
     ("text", include_str!("../rules/text.toml")),
     ("links", include_str!("../rules/links.toml")),
     ("html", include_str!("../rules/html.toml")),
     ("attachments", include_str!("../rules/attachments.toml")),
+    ("mailbox", include_str!("../rules/mailbox.toml")),
 ];
 
 /// ...and the lists they name.
-pub(crate) const LISTS: [(&str, &str); 11] = [
+pub(crate) const LISTS: [(&str, &str); 19] = [
+    ("act_now", include_str!("../rules/lists/act_now.txt")),
+    ("app_hosting_hosts", include_str!("../rules/lists/app_hosting_hosts.txt")),
     ("archive_ext", include_str!("../rules/lists/archive_ext.txt")),
+    ("blocklist_symbols", include_str!("../rules/lists/blocklist_symbols.txt")),
     ("credential_asks", include_str!("../rules/lists/credential_asks.txt")),
     ("credential_objects", include_str!("../rules/lists/credential_objects.txt")),
     ("dangerous_ext", include_str!("../rules/lists/dangerous_ext.txt")),
+    ("file_storage_hosts", include_str!("../rules/lists/file_storage_hosts.txt")),
     ("hidden_css", include_str!("../rules/lists/hidden_css.txt")),
     ("hidden_ext", include_str!("../rules/lists/hidden_ext.txt")),
     ("legacy_office_ext", include_str!("../rules/lists/legacy_office_ext.txt")),
     ("macro_ext", include_str!("../rules/lists/macro_ext.txt")),
+    ("mail_brand_domains", include_str!("../rules/lists/mail_brand_domains.txt")),
+    ("mail_brands", include_str!("../rules/lists/mail_brands.txt")),
+    ("mailbox_threats", include_str!("../rules/lists/mailbox_threats.txt")),
+    ("page_ext", include_str!("../rules/lists/page_ext.txt")),
     ("password_words", include_str!("../rules/lists/password_words.txt")),
     ("payload_ext", include_str!("../rules/lists/payload_ext.txt")),
     ("pressure_words", include_str!("../rules/lists/pressure_words.txt")),
@@ -477,8 +488,13 @@ impl RuleSet {
         // themselves, and a list nobody defined is an error rather than an
         // empty one: a rule that names `dangerous_ext` and is quietly checked
         // against nothing is a rule that never fires and never says so.
+        context.add_function("swapped", |Arguments(args): Arguments| {
+            Ok::<Cel, ExecutionError>(Cel::Bool(swapped(text(&args, 0, "swapped")?)))
+        })?;
+
         type Lookup = fn(&str, &[String]) -> Cel;
-        let lookups: [(&'static str, Lookup); 6] = [
+        let lookups: [(&'static str, Lookup); 7] = [
+            ("like_any", |s, list| Cel::Bool(list.iter().any(|e| reads_as(s, e)))),
             ("names_any", |s, list| {
                 Cel::Bool(
                     s.split(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '|'))
@@ -577,6 +593,59 @@ fn fire(rule: &Rule, context: &Context) -> Result<u32, String> {
             Ok(max.map_or(pts, |m| pts.min(m)))
         }
     }
+}
+
+/// Whether `entry` can be read somewhere in `text` by somebody who is not
+/// looking closely: every letter is itself, a letter of another alphabet drawn
+/// the same way, or a mark standing where a letter belongs.
+///
+/// `z!mbra` reads as `zimbra`, `m1crosoft` and `мicrosoft` — the first letter
+/// Cyrillic — as `microsoft`. Both are lower case already.
+fn reads_as(text: &str, entry: &str) -> bool {
+    let text: Vec<char> = text.chars().map(latin_twin).collect();
+    let entry: Vec<char> = entry.chars().collect();
+    if entry.is_empty() || text.len() < entry.len() {
+        return false;
+    }
+    text.windows(entry.len()).any(|window| {
+        window.iter().zip(&entry).all(|(seen, wanted)| {
+            seen == wanted || (wanted.is_alphabetic() && !seen.is_alphabetic() && !seen.is_whitespace())
+        })
+    })
+}
+
+/// The Latin letter a Cyrillic or Greek one is drawn as, or the letter itself.
+fn latin_twin(c: char) -> char {
+    match c {
+        'а' | 'α' => 'a',
+        'в' | 'β' => 'b',
+        'с' => 'c',
+        'е' | 'ε' => 'e',
+        'н' => 'h',
+        'і' | 'ι' | 'ı' => 'i',
+        'к' | 'κ' => 'k',
+        'м' => 'm',
+        'о' | 'ο' => 'o',
+        'р' | 'ρ' => 'p',
+        'т' | 'τ' => 't',
+        'х' | 'χ' => 'x',
+        'у' => 'y',
+        other => other,
+    }
+}
+
+/// Whether a mark stands between two letters where a letter belongs: `Z!mbra`,
+/// `norep!y`, `pa$$word`.
+///
+/// Only the marks that are drawn like letters and have no business inside a
+/// word. A full stop, a hyphen, an apostrophe and an ampersand all do —
+/// `o'brien`, `at&t`, `jean-luc` — and a mark at the end of a word is
+/// punctuation.
+fn swapped(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().collect();
+    chars.windows(3).any(|w| {
+        matches!(w[1], '!' | '|' | '$' | '¡') && w[0].is_alphabetic() && (w[2].is_alphabetic() || w[2] == w[1])
+    }) && chars.windows(2).any(|w| matches!(w[0], '!' | '|' | '$' | '¡') && w[1].is_alphabetic())
 }
 
 /// Argument `at` of a function, which must be text.

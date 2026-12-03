@@ -1,0 +1,14 @@
+# The names a "your mailbox" lure borrows.
+zimbra
+microsoft
+outlook
+office 365
+office365
+roundcube
+cpanel
+webmail
+google workspace
+gmail
+mail delivery
+mail administrator
+email administrator

@@ -1,10 +1,11 @@
-# What the message says.
+# What the message says — as a reader sees it. A message that spells its words
+# as numbered entities says them all the same.
 schema = 1
 
 [[rule]]
 id    = "text.pressure"
 title = { en = "Social engineering keywords detected", uk = "Виявлено тригерні слова (Соціальна інженерія)" }
-score = { each = 2, of = 'count_any(headers.subject, "pressure_words") + count_each(body.parts.map(p, p.text), "pressure_words")' }
+score = { each = 2, of = 'count_any(headers.subject, "pressure_words") + count_each(body.parts.map(p, p.visible), "pressure_words")' }
 
 [[rule]]
 id    = "text.wallet"
@@ -21,6 +22,6 @@ title = { en = "CRITICAL: the message asks you to confirm an account or password
 score = 35
 severity = "critical"
 when  = """
-  links.exists(l, l.source == "anchor")
-  && body.parts.exists(p, has_any(p.text, "credential_asks") && has_any(p.text, "credential_objects"))
+  size(links) > 0
+  && body.parts.exists(p, has_any(p.visible, "credential_asks") && has_any(p.visible, "credential_objects"))
 """

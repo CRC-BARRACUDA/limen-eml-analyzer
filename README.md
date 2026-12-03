@@ -61,6 +61,8 @@ And what it can call beyond CEL's own functions:
 | `count_each(texts, "list")` | `count_any` of each text, added up |
 | `ends_any(s, "list")` | `s` ends with an entry |
 | `names_any(s, "list")` | a word of `s` ends with an entry: a file name in a line of text |
+| `like_any(s, "list")` | as `has_any`, seeing through a symbol or a look-alike letter: `Z!mbra`, `Мicrosoft` with a Cyrillic `М` |
+| `swapped(s)` | a `!`, `\|` or `$` stands between two letters of `s` |
 | `host_in(host, "list")` | the host is an entry, or a subdomain of one |
 | `registrable(host)` | `mail.example.co.uk` → `example.co.uk` |
 | `carries(s, address)` | `s` holds the address, plainly or as base64 |

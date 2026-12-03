@@ -1,0 +1,10 @@
+# Where mail under those names honestly comes from. The companies' own
+# domains only: `outlook.com` and `gmail.com` are where anybody has a mailbox,
+# and "Microsoft account team" writing from one is the lure, not an exception.
+zimbra.com
+synacor.com
+microsoft.com
+office.com
+google.com
+cpanel.net
+roundcube.net

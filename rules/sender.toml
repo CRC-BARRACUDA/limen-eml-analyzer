@@ -17,7 +17,7 @@ score = 20
 when  = """
   headers.to.domain != "" && headers.from.domain != ""
   && registrable(headers.from.domain) != registrable(headers.to.domain)
-  && (lower(body.text).contains(headers.to.domain) || lower(headers.subject).contains(headers.to.domain))
+  && (lower(body.visible).contains(headers.to.domain) || lower(headers.subject).contains(headers.to.domain))
 """
 
 # `cert.gov.ua@notify-secure.example`: the domain is in the part nobody reads

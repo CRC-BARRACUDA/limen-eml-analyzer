@@ -7,7 +7,7 @@ schema = 1
 id    = "link.cloaked"
 title = { en = "A link hides where it goes (destination listed under IoCs)", uk = "Посилання приховує, куди веде (адресу призначення див. в IoC)" }
 score = 25
-when  = 'links.exists(l, l.source == "anchor" && l.redirect != "")'
+when  = 'links.exists(l, l.redirect != "")'
 
 # The reader's own address after the `#`, where only the page's script can
 # read it: a login form that opens already filled in.
@@ -16,4 +16,4 @@ id    = "link.carries_recipient"
 title = { en = "CRITICAL: a link carries your own address for the page to read", uk = "КРИТИЧНО: посилання несе вашу власну адресу, щоб сторінка її прочитала" }
 score = 40
 severity = "critical"
-when  = 'links.exists(l, l.source == "anchor" && l.fragment != "" && carries(l.fragment, headers.to.address))'
+when  = 'links.exists(l, l.fragment != "" && carries(l.fragment, headers.to.address))'

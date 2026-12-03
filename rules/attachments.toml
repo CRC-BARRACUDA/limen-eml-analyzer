@@ -105,5 +105,5 @@ title = { en = "CRITICAL: Archive + Password keyword found", uk = "КРИТИЧ�
 score = 100
 when  = """
   attachments.exists(a, a.encrypted || ends_any(a.lower, "archive_ext"))
-  && (has_any(headers.subject, "password_words") || has_any(body.text, "password_words"))
+  && (has_any(headers.subject, "password_words") || has_any(body.visible, "password_words"))
 """

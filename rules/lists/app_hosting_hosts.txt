@@ -1,0 +1,26 @@
+# Free hosting that gives anyone a subdomain in a minute. Plenty of honest
+# pages live here, which is why a link to one is worth little on its own.
+web.app
+firebaseapp.com
+pages.dev
+workers.dev
+netlify.app
+vercel.app
+github.io
+gitlab.io
+glitch.me
+herokuapp.com
+onrender.com
+replit.app
+repl.co
+surge.sh
+weebly.com
+wixsite.com
+webflow.io
+godaddysites.com
+square.site
+blogspot.com
+sites.google.com
+forms.office.com
+typeform.com
+jotform.com

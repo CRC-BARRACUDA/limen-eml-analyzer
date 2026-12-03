@@ -1,0 +1,67 @@
+# The "something is wrong with your mailbox" lure: a notice under the name of
+# the mail system, sent from a mailbox somebody broke into — so it passes
+# every authentication check — with one link to a login page kept on free
+# storage. No one of these is proof; a message that does several of them is.
+schema = 1
+
+# A page in a storage bucket has no site around it. It is the cheapest way to
+# put a login form on a reputable domain.
+[[rule]]
+id    = "link.page_on_file_storage"
+title = { en = "A link opens a page kept in free file storage", uk = "Посилання відкриває сторінку, розміщену в безкоштовному файловому сховищі" }
+score = 35
+when  = 'links.exists(l, host_in(l.host, "file_storage_hosts") && ends_any(l.path, "page_ext"))'
+
+[[rule]]
+id    = "link.free_app_hosting"
+title = { en = "A link goes to free hosting anyone can publish on", uk = "Посилання веде на безкоштовний хостинг, де публікувати може будь-хто" }
+score = 20
+when  = 'links.exists(l, host_in(l.host, "app_hosting_hosts"))'
+
+# "Zimbra Inc", from a university in another country. Mail from your own
+# domain under such a name is your own IT department, and is left alone.
+[[rule]]
+id    = "sender.brand_in_name"
+title = { en = "The sender's name claims a mail service its address is not from", uk = "Ім'я відправника видає його за поштовий сервіс, якому адреса не належить" }
+score = 30
+when  = """
+  like_any(headers.from.name, "mail_brands")
+  && !host_in(headers.from.domain, "mail_brand_domains")
+  && registrable(headers.from.domain) != registrable(headers.to.domain)
+"""
+
+# `Z!mbra`, `norep!y`: a letter swapped for a mark, so that a filter looking
+# for the word does not find it and a reader still does.
+[[rule]]
+id    = "sender.symbol_for_letter"
+title = { en = "A name or address has a symbol where a letter belongs", uk = "В імені або адресі замість літери стоїть символ" }
+score = 25
+when  = """
+  swapped(headers.from.name) || swapped(headers.from.local)
+  || swapped(headers.reply_to.name) || swapped(headers.reply_to.local)
+"""
+
+[[rule]]
+id    = "text.mailbox_threat"
+title = { en = "CRITICAL: says your mailbox is blocked or expiring, and offers a link to fix it", uk = "КРИТИЧНО: пише, що вашу скриньку заблоковано або термін спливає, і пропонує посилання, щоб це виправити" }
+score = 35
+severity = "critical"
+when  = """
+  size(links) > 0
+  && body.parts.exists(p, has_any(p.visible, "mailbox_threats") && has_any(p.visible, "act_now"))
+"""
+
+# Sent by a program that fills the address in: nobody writes your address
+# into the subject of a message to you.
+[[rule]]
+id    = "text.recipient_in_subject"
+title = { en = "Your own address is written into the subject", uk = "У тему листа вписано вашу власну адресу" }
+score = 15
+when  = 'headers.to.address != "" && lower(headers.subject).contains(headers.to.address)'
+
+# Written by the server that received the message, about the one that sent it.
+[[rule]]
+id    = "filter.blocklisted"
+title = { en = "The receiving server found the sender on a blocklist", uk = "Сервер-отримувач знайшов відправника у списку блокування" }
+score = 15
+when  = 'filters.symbols.exists(s, has_any(s, "blocklist_symbols"))'
