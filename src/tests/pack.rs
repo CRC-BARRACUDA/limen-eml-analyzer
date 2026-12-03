@@ -138,3 +138,52 @@ fn a_score_says_which_rules_made_it() {
     let said = scanned("which_rules_view", BENIGN).render_dashboard(false, false, "en").to_string();
     assert!(said.contains("(built in)"), "{said}");
 }
+
+#[test]
+fn the_rules_in_use_can_be_written_out_to_be_read() {
+    let dir = std::env::temp_dir().join("eml-analyzer-tests").join("pack-shown");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("stale.toml"), "from last time").unwrap();
+
+    pack::Active::builtin().write_out(&dir).unwrap();
+    // The files as the module was built with them, byte for byte.
+    assert_eq!(std::fs::read_to_string(dir.join("auth.toml")).unwrap(), include_str!("../../rules/auth.toml"));
+    assert_eq!(std::fs::read_to_string(dir.join("lists/dangerous_ext.txt")).unwrap(), include_str!("../../rules/lists/dangerous_ext.txt"));
+    assert_eq!(std::fs::read_to_string(dir.join("VERSION")).unwrap().trim(), include_str!("../../rules/VERSION").trim());
+    assert!(std::fs::read_to_string(dir.join("READ-ME.txt")).unwrap().contains("COPY"));
+    assert!(!dir.join("stale.toml").exists(), "written afresh");
+
+    // A release is shown as its own files, not the built-in ones.
+    let store = kept("shown-release", Some(&release("9000.1.0")), true);
+    let active = pack::installed(&store, team).unwrap().unwrap();
+    active.write_out(&dir).unwrap();
+    assert!(dir.join("mine.toml").is_file() && dir.join("lists/mine.txt").is_file());
+    assert!(!dir.join("auth.toml").exists());
+    assert!(std::fs::read_to_string(dir.join("READ-ME.txt")).unwrap().contains("signed by CRC-BARRACUDA"));
+}
+
+#[test]
+fn a_rule_can_be_read_as_it_is_written() {
+    let active = pack::Active::builtin();
+    // Every rule in use is found, alone, in the file it is written in.
+    for listed in active.rules.listing() {
+        let rule = active.rule_text(listed.id).unwrap_or_else(|| panic!("{} has no text", listed.id));
+        assert_eq!(rule.text.matches("[[rule]]").count(), 1, "{}: {}", listed.id, rule.text);
+        assert!(rule.text.contains(&format!("\"{}\"", listed.id)), "{}", rule.text);
+        assert!(rule.file.ends_with(".toml"));
+    }
+    let spf = active.rule_text("auth.spf").unwrap();
+    assert_eq!(spf.file, "auth.toml");
+    assert!(spf.text.contains("when") && !spf.text.contains("auth.dkim"), "{}", spf.text);
+    // The lists it names come with it.
+    let double = active.rule_text("attachment.double_ext").unwrap();
+    assert!(double.lists.iter().any(|(_, entries)| *entries > 0), "{:?}", double.lists);
+    assert!(active.rule_text("no.such.rule").is_none());
+
+    // On the screen: a pop-up of its own, with the text in it.
+    let a = EmlAnalyzer::default();
+    assert!(a.rules_view("en").to_string().contains("rule_text"));
+    let shown = a.rule_text_view(&json!({ "id": "auth.spf" }), "en");
+    assert_eq!(shown["modal"], json!("eml_rule_text"));
+    assert!(shown.to_string().contains("auth.spf != "), "{shown}");
+}

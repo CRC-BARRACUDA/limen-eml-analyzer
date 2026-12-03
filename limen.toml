@@ -26,7 +26,7 @@ filesystem = ["<user-selected>"]
 subprocess = true
 # The latest signed release of the rules is downloaded from their repository,
 # github.com/CRC-BARRACUDA/eml-analyzer-rules, with the system's curl: once
-# when the module's screen is first opened, and when "Update rules" is pressed.
+# when the module's screen is first opened.
 # Nothing about a message is sent: opening and scoring one never reaches the
 # network.
 network = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]

@@ -5,3 +5,5 @@ Cargo.lock
 *.so
 *.dll
 *.dylib
+# What the module fetches or writes for itself at run time: rules, copies of them.
+/tools/

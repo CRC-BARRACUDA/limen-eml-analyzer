@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-use limen_sdk_rust::ui::{button, file, label, menu_item, notice, row, separator, step, table, window};
+use limen_sdk_rust::ui::{button, file, label, menu_item, notice, row, separator, step, table, window, window_modal_sized};
 use limen_sdk_rust::{export_module, json, rpc, Catalog, Handler, Host, RpcError, Value};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 
@@ -66,27 +66,44 @@ impl Handler for EmlAnalyzer {
         let has_report = host.has_capability("report.build");
         if !self.rules_looked_for {
             self.rules_looked_for = true;
-            use_installed_rules(host);
+            // The user's own rules are kept where an update of the module
+            // does not reach.
+            if let Some(dir) = host.data_dir() {
+                pack::set_custom_dir(std::path::Path::new(&dir).join("rules"));
+            }
+            load_rules(host);
+        } else if method == "ui" && pack::custom_changed() {
+            // The user edited their rules: opening the screen takes them up.
+            load_rules(host);
         }
         // Newer rules downloaded in the background are taken up by whichever
         // call comes next — so a message opened a moment later is scored
         // with them.
         let updated = take_up_fetched_rules(host, &lang);
 
-        match method {
-            "ui" | "rules_check" => {
+        let answer = match method {
+            "ui" => {
                 // Opening the module's own screen is what looks for newer
                 // rules; a scan asked for by another module does not.
                 if let Some(dir) = host.module_dir() {
                     update::check_in_background(pack::store(&dir));
                 }
-                let view = self.idle_view(&lang);
-                Ok(match updated {
-                    Some(said) => notice(view, "ok", said),
-                    None => view,
-                })
+                Ok(self.idle_view(&lang))
             }
             "update_rules" => Ok(self.update_rules(host, &lang)),
+            "rules" => Ok(self.rules_view(&lang)),
+            "rule_text" => Ok(self.rule_text_view(&params, &lang)),
+            "custom_rules" => {
+                // Files put in the folder by hand show up on opening this.
+                if pack::custom_changed() {
+                    load_rules(host);
+                }
+                Ok(self.custom_view(&lang))
+            }
+            "custom_add" => Ok(self.custom_add(&params, host, &lang)),
+            "custom_remove" => Ok(self.custom_remove(&params, host, &lang)),
+            "custom_open" => Ok(self.open_custom_rules(host, &lang)),
+            "open_rules" => Ok(self.open_rules(host, &lang)),
             "scan" => Ok(self.scan(&params, &lang)),
             "dashboard" => Ok(self.render_dashboard(has_osint, has_report, &lang)),
             "make_report" => Ok(self.make_report(host, &lang)),
@@ -97,24 +114,52 @@ impl Handler for EmlAnalyzer {
             "save_file" => Ok(self.save_file(&params, host, &lang)),
             "extract_strings" => Ok(self.run_strings(&params, &lang)),
             other => Err(RpcError::new(rpc::METHOD_NOT_FOUND, format!("No method {}", other))),
+        };
+        // Newer rules were just taken up: said once, on whatever screen this
+        // call answers with — unless that screen has something of its own to
+        // say.
+        match (answer, updated) {
+            (Ok(view), Some(said)) if view.get("widgets").is_some() && view.get("notice").is_none() => Ok(notice(view, "ok", said)),
+            (answer, _) => answer,
         }
     }
 }
 
 /// Take up the release of the rules that is installed, if there is one and it
-/// is the team's. Otherwise the built-in rules stay, and the console says why.
-fn use_installed_rules(host: &Host) {
-    let Some(dir) = host.module_dir() else { return };
+/// is the team's — otherwise the built-in rules, and the console says why —
+/// with the user's own rules on top of either.
+fn load_rules(host: &Host) {
     let verify = |file: &str, signature: &str| host.verify_team_signature(file, signature).map(|by| by.name).map_err(|e| e.message);
-    match pack::installed(&pack::store(&dir), verify) {
+    let installed = match host.module_dir() {
+        Some(dir) => pack::installed(&pack::store(&dir), verify),
+        None => Ok(None),
+    };
+    let rules = match installed {
         Ok(Some(rules)) => {
             host.log(&format!("[rules] using rules {}, signed by {}", rules.version, rules.signed_by.as_deref().unwrap_or("?")));
-            pack::activate(rules);
+            rules
         }
-        Ok(None) => {}
-        Err(why) => host.log(&format!("[rules] the installed rules are not used, the built-in ones are: {why}")),
+        Ok(None) => pack::Active::builtin(),
+        Err(why) => {
+            host.log(&format!("[rules] the installed rules are not used, the built-in ones are: {why}"));
+            pack::Active::builtin()
+        }
+    };
+    pack::activate(rules);
+    let custom = pack::active().rules.custom();
+    if custom > 0 {
+        host.log(&format!("[rules] {custom} custom rule(s) of the user's own are in use"));
     }
 }
+
+/// The pop-ups about the rules, and the field a custom file is dropped on.
+const RULES_MODAL: &str = "eml_rules";
+const CUSTOM_MODAL: &str = "eml_custom_rules";
+const RULE_MODAL: &str = "eml_rule_text";
+const CUSTOM_FILE: &str = "custom_rule_file";
+
+/// What the user finds in their rules folder the first time they open it.
+const CUSTOM_README: &str = include_str!("CUSTOM.txt");
 
 /// Check and install the release the background download fetched, if it has
 /// finished. `Some`: newer rules are now in use, and what to tell the user.
@@ -137,7 +182,7 @@ fn take_up_fetched_rules(host: &Host, lang: &str) -> Option<String> {
             let who = rules.signed_by.clone().unwrap_or_else(|| "?".into());
             host.log(&format!("[rules] updated to rules {}, signed by {who}", rules.version));
             let said = catalog().tr(lang, "rules.updated").replace("{v}", &rules.version).replace("{who}", &who);
-            pack::activate(rules);
+            pack::activate(*rules);
             Some(said)
         }
         Ok(update::Outcome::Current) => None,
@@ -148,13 +193,19 @@ fn take_up_fetched_rules(host: &Host, lang: &str) -> Option<String> {
     }
 }
 
-/// Which rules a score was, or will be, made with: one quiet line.
-fn rules_line(version: &str, signed_by: Option<&str>, lang: &str) -> String {
+/// Which rules a score was, or will be, made with: one quiet line. The user's
+/// own rules are counted in it — a score they had a part in is not the team's
+/// alone, and whoever reads it should see that.
+fn rules_line(version: &str, signed_by: Option<&str>, custom: u64, lang: &str) -> String {
     let t = |k: &str| catalog().tr(lang, k);
-    match signed_by {
+    let team = match signed_by {
         Some(who) => t("ui.rules_signed").replace("{v}", version).replace("{who}", who),
         None => t("ui.rules_builtin").replace("{v}", version),
+    };
+    if custom == 0 {
+        return team;
     }
+    format!("{team} {}", t("ui.rules_custom").replace("{n}", &custom.to_string()))
 }
 
 /// One line of a report's summary, as `name: value`.
@@ -171,30 +222,213 @@ impl EmlAnalyzer {
     fn idle_view(&self, lang: &str) -> Value {
         let t = |k: &str| catalog().tr(lang, k);
         let rules = pack::active();
-        let checking = update::checking();
-        let mut about_rules = vec![label(rules_line(&rules.version, rules.signed_by.as_deref(), lang)).weak()];
-        if checking {
-            about_rules.push(label(t("rules.checking")).weak());
-        } else {
-            about_rules.push(button(t("ui.update_rules"), "eml.triage", "update_rules"));
-        }
-        let mut view = window(
+        let custom = rules.rules.custom() as u64;
+        // The check for newer rules goes on behind this screen and is not
+        // waited for here: a screen that asked again while it ran would
+        // replace itself, and close any pop-up the user had opened over it.
+        // What it finds is taken up by the next thing the user does.
+        window(
             t("ui.title"),
             vec![
                 file("file_path").label(t("ui.path")).browse(t("ui.browse")),
                 button(t("ui.scan"), "eml.triage", "scan").primary(),
                 separator(),
-                row(about_rules),
+                row(vec![
+                    label(rules_line(&rules.version, rules.signed_by.as_deref(), custom, lang)).weak(),
+                    button(t("ui.rules_setup"), "eml.triage", "rules"),
+                ]),
             ],
-        );
-        // While the background check is going, the screen asks again every
-        // second, so the line above changes by itself when it is done.
-        if checking {
-            if let Value::Object(v) = &mut view {
-                v.insert("auto".into(), json!({ "capability": "eml.triage", "method": "rules_check", "args": {}, "every_ms": 1000 }));
+        )
+    }
+
+    /// The rules in use, as a pop-up over the start screen: where the team's
+    /// are from, each of them by name, and the way to the user's own.
+    fn rules_view(&self, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let rules = pack::active();
+        let listed = rules.rules.listing();
+        let custom = listed.iter().filter(|r| r.custom).count();
+
+        let from = vec![
+            label(rules_line(&rules.version, rules.signed_by.as_deref(), 0, lang)).strong(),
+            button(t("rules.open"), "eml.triage", "open_rules"),
+        ];
+        let title_of = |r: &rules::Listed<'_>| r.title.get(lang).or_else(|| r.title.get("en")).cloned().unwrap_or_else(|| r.id.to_string());
+        let rows: Vec<Vec<String>> = listed.iter().filter(|r| !r.custom).map(|r| vec![title_of(r), r.points.clone(), r.id.to_string()]).collect();
+
+        window_modal_sized(
+            t("rules.title"),
+            RULES_MODAL,
+            820.0,
+            vec![
+                row(from),
+                label(t("rules.hint")).weak(),
+                // A double click on a rule shows it as it is written.
+                table(vec![t("rules.col_rule"), t("rules.col_points"), t("rules.col_id")], rows)
+                    .row_ids(listed.iter().filter(|r| !r.custom).map(|r| r.id.to_string()).collect())
+                    .on_activate_here("eml.triage", "rule_text"),
+                separator(),
+                row(vec![
+                    button(t("rules.custom_n").replace("{n}", &custom.to_string()), "eml.triage", "custom_rules").primary(),
+                    // Not a bare dismiss: the start screen's line about the
+                    // rules is drawn again with what was changed here.
+                    button(t("rules.close"), "eml.triage", "ui"),
+                ]),
+            ],
+        )
+    }
+
+    /// One rule as it is written, over the rules pop-up: its text, the file it
+    /// is in and the lists it names.
+    fn rule_text_view(&self, params: &Value, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+        let rules = pack::active();
+        let Some(rule) = rules.rule_text(id) else {
+            return notice(self.rules_view(lang), "error", t("errors.not_found"));
+        };
+        let title = rules
+            .rules
+            .listing()
+            .iter()
+            .find(|r| r.id == id)
+            .and_then(|r| r.title.get(lang).or_else(|| r.title.get("en")).cloned())
+            .unwrap_or_else(|| id.to_string());
+        let mut widgets = vec![label(title).heading(), label(rule.file).weak(), separator(), label(rule.text).mono()];
+        if !rule.lists.is_empty() {
+            widgets.push(separator());
+            for (name, entries) in rule.lists {
+                widgets.push(label(format!("lists/{name}.txt — {}", t("rules.n_entries").replace("{n}", &entries.to_string()))).weak());
             }
         }
-        view
+        widgets.push(separator());
+        widgets.push(button(t("rules.back"), "eml.triage", "rules"));
+        window_modal_sized(id, RULE_MODAL, 820.0, widgets)
+    }
+
+    /// The user's own rules, over the rules pop-up: each file, a place to drop
+    /// or choose another, and what is wrong with any that do not load.
+    fn custom_view(&self, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let Some(dir) = pack::custom_dir() else {
+            return window_modal_sized(
+                t("rules.custom_title"),
+                CUSTOM_MODAL,
+                720.0,
+                vec![label(t("rules.no_custom")).strong(), button(t("rules.back"), "eml.triage", "rules")],
+            );
+        };
+        let files = pack::custom_files(&dir);
+        let mut widgets = vec![label(t("rules.custom_about")).weak()];
+        if files.is_empty() {
+            widgets.push(label(t("rules.custom_none")).strong());
+        } else {
+            let rows = files
+                .iter()
+                .map(|f| {
+                    let holds = match (f.pack, f.count) {
+                        (true, Some(n)) => t("rules.n_rules").replace("{n}", &n.to_string()),
+                        (false, Some(n)) => t("rules.n_entries").replace("{n}", &n.to_string()),
+                        (_, None) => t("rules.unreadable"),
+                    };
+                    vec![f.name.clone(), if f.pack { t("rules.kind_pack") } else { t("rules.kind_list") }, holds]
+                })
+                .collect();
+            let remove = menu_item(t("rules.remove"), "eml.triage", "custom_remove").confirm(&t("rules.remove_ask"), "");
+            widgets.push(
+                table(vec![t("rules.col_file"), t("rules.col_kind"), t("rules.col_holds")], rows)
+                    .row_ids(files.iter().map(|f| f.id.clone()).collect())
+                    .row_menu(vec![remove]),
+            );
+        }
+        // What the files got wrong, said where they are managed.
+        let active = pack::active();
+        for problem in active.rules.problems().iter().filter(|p| p.starts_with("custom/")) {
+            widgets.push(step(problem.clone(), "warning"));
+        }
+        widgets.push(separator());
+        widgets.push(file(CUSTOM_FILE).label(t("rules.add_label")).browse(t("ui.browse")));
+        widgets.push(row(vec![
+            button(t("rules.add"), "eml.triage", "custom_add").primary(),
+            button(t("rules.open_folder"), "eml.triage", "custom_open"),
+            button(t("rules.back"), "eml.triage", "rules"),
+        ]));
+        window_modal_sized(t("rules.custom_title"), CUSTOM_MODAL, 720.0, widgets)
+    }
+
+    /// Add the file dropped on, or chosen in, the custom rules pop-up.
+    fn custom_add(&self, params: &Value, host: &Host, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let path = params.get(CUSTOM_FILE).and_then(Value::as_str).unwrap_or("").trim();
+        let Some(dir) = pack::custom_dir() else {
+            return self.custom_view(lang);
+        };
+        if path.is_empty() {
+            return notice(self.custom_view(lang), "warning", t("rules.add_empty"));
+        }
+        match pack::custom_add(&dir, std::path::Path::new(path)) {
+            Ok(name) => {
+                host.log(&format!("[rules] custom file added: {name}"));
+                load_rules(host);
+                // Added is not the same as in use: a rule in it may not parse.
+                let stem = name.rsplit_once('.').map_or(name.as_str(), |(s, _)| s);
+                let wrong = pack::active().rules.problems().iter().find(|p| p.starts_with(&format!("custom/{stem}:")) || p.starts_with(&format!("custom/lists/{stem}:"))).cloned();
+                match wrong {
+                    Some(problem) => notice(self.custom_view(lang), "warning", problem),
+                    None => notice(self.custom_view(lang), "ok", t("rules.added").replace("{name}", &name)),
+                }
+            }
+            Err(why) => notice(self.custom_view(lang), "error", why),
+        }
+    }
+
+    /// Take away the custom file whose row was right-clicked.
+    fn custom_remove(&self, params: &Value, host: &Host, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let id = params.get("id").and_then(Value::as_str).unwrap_or("");
+        let Some(dir) = pack::custom_dir() else {
+            return self.custom_view(lang);
+        };
+        match pack::custom_remove(&dir, id) {
+            Ok(()) => {
+                host.log(&format!("[rules] custom file removed: {id}"));
+                load_rules(host);
+                notice(self.custom_view(lang), "ok", t("rules.removed"))
+            }
+            Err(why) => notice(self.custom_view(lang), "error", why),
+        }
+    }
+
+    /// Write the team's rules in use out as files and show the folder: the
+    /// rules themselves, to read. A copy — see [`pack::Active::write_out`].
+    fn open_rules(&self, host: &Host, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let Some(dir) = host.module_dir() else {
+            return notice(self.rules_view(lang), "error", t("rules.no_folder"));
+        };
+        let shown = pack::shown(&dir);
+        if let Err(why) = pack::active().write_out(&shown) {
+            return notice(self.rules_view(lang), "error", why);
+        }
+        host.open("path", &shown.to_string_lossy());
+        notice(self.rules_view(lang), "info", t("rules.opened"))
+    }
+
+    /// Show the user the folder their own rules are kept in, with a page in it
+    /// that says how to write one. Made on the first asking.
+    fn open_custom_rules(&self, host: &Host, lang: &str) -> Value {
+        let Some(dir) = pack::custom_dir() else {
+            return self.custom_view(lang);
+        };
+        let made = std::fs::create_dir_all(dir.join("lists")).and_then(|()| {
+            let readme = dir.join("README.txt");
+            if readme.exists() { Ok(()) } else { std::fs::write(readme, CUSTOM_README) }
+        });
+        if let Err(e) = made {
+            return notice(self.custom_view(lang), "error", format!("{}: {e}", dir.display()));
+        }
+        host.open("path", &dir.to_string_lossy());
+        self.custom_view(lang)
     }
 
     /// Fetch the latest release of the rules and take it up if it is the
@@ -203,12 +437,12 @@ impl EmlAnalyzer {
     fn update_rules(&self, host: &Host, lang: &str) -> Value {
         let t = |k: &str| catalog().tr(lang, k);
         let Some(dir) = host.module_dir() else {
-            return notice(self.idle_view(lang), "error", t("rules.no_folder"));
+            return notice(self.rules_view(lang), "error", t("rules.no_folder"));
         };
         // The button is not on the screen while the background check runs,
         // but the method can still be called.
         if update::checking() {
-            return self.idle_view(lang);
+            return self.rules_view(lang);
         }
         let in_use = pack::active();
         let version = pack::Version::parse(&in_use.version).unwrap_or_else(pack::Version::builtin);
@@ -222,13 +456,13 @@ impl EmlAnalyzer {
             Ok(update::Outcome::Updated(rules)) => {
                 let said = t("rules.updated").replace("{v}", &rules.version).replace("{who}", rules.signed_by.as_deref().unwrap_or("?"));
                 host.log(&format!("[rules] updated to rules {}, signed by {}", rules.version, rules.signed_by.as_deref().unwrap_or("?")));
-                pack::activate(rules);
-                notice(self.idle_view(lang), "ok", said)
+                pack::activate(*rules);
+                notice(self.rules_view(lang), "ok", said)
             }
-            Ok(update::Outcome::Current) => notice(self.idle_view(lang), "ok", t("rules.current").replace("{v}", &in_use.version)),
+            Ok(update::Outcome::Current) => notice(self.rules_view(lang), "ok", t("rules.current").replace("{v}", &in_use.version)),
             Err(why) => {
                 host.log(&format!("[rules] not updated: {why}"));
-                notice(self.idle_view(lang), "error", format!("{} {why}", t("rules.failed")))
+                notice(self.rules_view(lang), "error", format!("{} {why}", t("rules.failed")))
             }
         }
     }
@@ -403,7 +637,8 @@ impl EmlAnalyzer {
         if let Some(rules) = scoring.get("rules") {
             let version = rules.get("version").and_then(Value::as_str).unwrap_or("");
             let signed_by = rules.get("signed_by").and_then(Value::as_str);
-            widgets.push(label(rules_line(version, signed_by, lang)).weak());
+            let custom = rules.get("custom").and_then(Value::as_u64).unwrap_or(0);
+            widgets.push(label(rules_line(version, signed_by, custom, lang)).weak());
         }
 
         widgets.push(separator());
@@ -670,12 +905,17 @@ impl EmlAnalyzer {
     /// both — a rule nobody titled is still listed.
     fn reason_text(&self, trigger: &Value, lang: &str) -> String {
         let title = |l: &str| trigger.get("title")?.get(l)?.as_str().map(str::to_string);
-        title(lang)
+        let said = title(lang)
             .or_else(|| title("en"))
             .or_else(|| trigger.get("id").and_then(Value::as_str).map(str::to_string))
             // A scan from before the rules, still held in the tab's state.
             .or_else(|| trigger.get("key").and_then(Value::as_str).map(|k| catalog().tr(lang, k)))
-            .unwrap_or_default()
+            .unwrap_or_default();
+        // A rule of the user's own says so, on the screen and in a report.
+        if trigger.get("custom").and_then(Value::as_bool).unwrap_or(false) {
+            return format!("{said} {}", catalog().tr(lang, "ui.custom_mark"));
+        }
+        said
     }
 
     /// An attachment's note, as the analyst reads it.

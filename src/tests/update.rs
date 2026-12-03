@@ -85,8 +85,13 @@ fn a_release_that_is_not_the_team_s_changes_nothing() {
 
 #[test]
 fn the_start_screen_offers_the_update() {
-    let said = EmlAnalyzer::default().idle_view("en").to_string();
-    assert!(said.contains("Update rules") && said.contains("update_rules"), "{said}");
+    // One step in: the start screen leads to the rules, and the rules to it.
+    let a = EmlAnalyzer::default();
+    assert!(a.idle_view("en").to_string().contains("\"rules\""));
+    // Updating is not a button: it happens by itself when the screen opens.
+    let said = a.rules_view("en").to_string();
+    assert!(!said.contains("update_rules"), "{said}");
+    assert!(said.contains("Open rules") && said.contains("open_rules"), "{said}");
 }
 
 #[test]
@@ -106,7 +111,11 @@ fn a_download_and_its_install_are_two_steps() {
 }
 
 #[test]
-fn the_start_screen_waits_for_nothing_when_no_check_is_running() {
-    let view = EmlAnalyzer::default().idle_view("en");
-    assert!(view.get("auto").is_none(), "no asking again: {view}");
+fn no_screen_asks_to_be_drawn_again_by_itself() {
+    // A screen that did would replace itself while the user was in a pop-up
+    // over it, and close the pop-up.
+    let a = EmlAnalyzer::default();
+    for view in [a.idle_view("en"), a.rules_view("en"), a.custom_view("en")] {
+        assert!(view.get("auto").is_none(), "no asking again: {view}");
+    }
 }

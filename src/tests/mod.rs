@@ -8,6 +8,7 @@ use base64::engine::general_purpose::STANDARD;
 
 mod auth;
 mod copying;
+mod custom;
 mod facts;
 mod i18n;
 mod indicators;

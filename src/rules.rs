@@ -135,6 +135,8 @@ struct Rule {
     over_attachments: bool,
     note: BTreeMap<String, String>,
     detail: Option<Program>,
+    /// One of the user's own, not the team's.
+    custom: bool,
 }
 
 /// An attachment a rule held of.
@@ -161,6 +163,8 @@ pub struct Hit {
     pub note: BTreeMap<String, String>,
     /// The attachments it held of, for a rule held against each.
     pub marked: Vec<Marked>,
+    /// A rule of the user's own, not the team's: said wherever it is shown.
+    pub custom: bool,
 }
 
 impl Hit {
@@ -195,6 +199,15 @@ impl Hit {
 /// detail, and whether it is held over attachments.
 #[cfg(test)]
 pub type Described<'a> = (&'a str, &'a BTreeMap<String, String>, &'a BTreeMap<String, String>, bool, bool);
+
+/// One rule, as a list of the rules shows it.
+pub struct Listed<'a> {
+    pub id: &'a str,
+    pub title: &'a BTreeMap<String, String>,
+    /// `15`, or `2 × n` for a rule that counts.
+    pub points: String,
+    pub custom: bool,
+}
 
 /// What the rules made of a message.
 #[derive(Debug, Clone, Default)]
@@ -354,7 +367,58 @@ impl RuleSet {
             over_attachments,
             note: raw.note,
             detail,
+            custom: false,
         })
+    }
+
+    /// The user's own rules and lists, on top of the ones held.
+    ///
+    /// They add and never take away: a rule named as one already held is left
+    /// out, and so is a list — a list of the team's is read by the team's
+    /// rules, some of them to tell who is *not* suspect, so adding a line to
+    /// one could quiet a rule. What is the user's stays the user's: their
+    /// rules read their lists, or the team's as they are.
+    pub fn with_custom(mut self, packs: &[(String, String)], lists: &[(String, String)]) -> RuleSet {
+        let mut all = (*self.lists).clone();
+        for (name, text) in lists {
+            if all.contains_key(name) {
+                self.problems.push(format!("custom/lists/{name}: there is a list of that name already; a custom list needs a name of its own"));
+                continue;
+            }
+            all.insert(name.clone(), list_entries(text));
+        }
+        self.lists = Arc::new(all);
+        let before = self.rules.len();
+        for (name, text) in packs {
+            self.add_pack(&format!("custom/{name}"), text);
+        }
+        for rule in &mut self.rules[before..] {
+            rule.custom = true;
+        }
+        self
+    }
+
+    /// Every rule held, as a list of them shows it: its name, its title by
+    /// language, what it is worth, and whether it is the user's own.
+    pub fn listing(&self) -> Vec<Listed<'_>> {
+        self.rules
+            .iter()
+            .map(|r| Listed {
+                id: &r.id,
+                title: &r.title,
+                points: match &r.score {
+                    Score::Fixed(pts) => pts.to_string(),
+                    Score::Each { each, max: Some(max), .. } => format!("{each} × n, ≤ {max}"),
+                    Score::Each { each, max: None, .. } => format!("{each} × n"),
+                },
+                custom: r.custom,
+            })
+            .collect()
+    }
+
+    /// How many of the rules held are the user's own.
+    pub fn custom(&self) -> usize {
+        self.rules.iter().filter(|r| r.custom).count()
     }
 
     /// What was wrong with the rule files themselves.
@@ -416,6 +480,7 @@ impl RuleSet {
                         }),
                         note: rule.note.clone(),
                         marked,
+                        custom: rule.custom,
                     });
                 }
                 Err(why) => verdict.problems.push(format!("rule `{}`: {why}", rule.id)),

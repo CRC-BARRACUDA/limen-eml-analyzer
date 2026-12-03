@@ -1,0 +1,53 @@
+Your own rules for EML Analyzer
+===============================
+
+Files in this folder are rules of your own. They are read on top of the
+team's rules every time you open the EML Analyzer screen; nothing has to be
+restarted. An update of the rules or of the module never touches this folder.
+
+  *.toml         rule packs
+  lists/*.txt    lists your rules name: one entry a line, # starts a comment
+
+File names are letters, digits, _ and - only.
+
+What your rules can and cannot do
+---------------------------------
+
+- They ADD rules. A rule with the id of a team rule is left out, so you cannot
+  replace or switch off a team rule, and your rules cannot lower a score.
+- Your lists need names of their own. A list named as one of the team's is
+  left out. Your rules may read the team's lists as they are.
+- They are not signed. The screen and the report say how many custom rules
+  were in use ("+ 2 custom"), and mark each one that fired "(custom rule)".
+- A rule that does not parse is left out and listed on the dashboard under the
+  score; the others still run.
+
+An example
+----------
+
+Save this as  mine.toml :
+
+    [[rule]]
+    id    = "mine.partner_lookalike"
+    title = { en = "Sender imitates one of our partners", uk = "Відправник імітує нашого партнера" }
+    score = 40
+    when  = 'in_list(headers.from.domain, "partner_lookalikes")'
+
+and this as  lists/partner_lookalikes.txt :
+
+    # domains that look like our partners' but are not theirs
+    examp1e-partner.com
+    example-partner.co
+
+How a rule is written - every field, the facts it can read and the functions
+it can call - is in the module's README, under "Rules":
+https://github.com/CRC-BARRACUDA/limen-eml-analyzer#rules
+
+Чим це є
+--------
+
+Файли в цій теці - ваші власні правила. Вони додаються до правил команди
+щоразу, коли ви відкриваєте екран EML Analyzer. Оновлення правил чи модуля
+цієї теки не чіпає. Власні правила лише додають бали: замінити або вимкнути
+правило команди ними не можна. Вони не підписані, тож екран і звіт завжди
+показують, скільки власних правил було застосовано і які з них спрацювали.

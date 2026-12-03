@@ -76,10 +76,22 @@ A rule that does not parse, names a list that is not there, or fails on a messag
 The library is built with a set of rules (`rules/`, version in `rules/VERSION`), and that is what a fresh install scores with. Newer rules are released on their own, at [`CRC-BARRACUDA/eml-analyzer-rules`](https://github.com/CRC-BARRACUDA/eml-analyzer-rules), without a new build of the module:
 
 - A release is a tag with two files attached: `rules.zip` — the repository's `rules/` folder, with its `VERSION`, made without compression (`git archive --format=zip -0`) — and `rules.zip.sig`, the team's detached OpenPGP signature of it.
-- The latest release is looked for in the background once each time the module is loaded, when its screen is first opened, and whenever **Update rules** is pressed. Limen checks the signature against the team's keys built into it; only then is the archive opened. Unsigned, signed by another key, or changed after signing: it is discarded and the rules in use stay.
+- The latest release is looked for in the background once each time the module is loaded, when its screen is first opened, and whenever the `update_rules` method is called (there is no button for it). Limen checks the signature against the team's keys built into it; only then is the archive opened. Unsigned, signed by another key, or changed after signing: it is discarded and the rules in use stay.
 - A release is taken only if it is newer than the rules in use, so an old signed release cannot be replayed to remove a rule. It replaces the built-in rules whole.
-- The two files are kept as downloaded under `tools/rules/` in the module's folder and verified again each time the module loads. Nothing is unpacked to disk, and no unsigned folder of rules is read.
+- The two files are kept as downloaded under `tools/rules/` in the module's folder and verified again each time the module loads. Nothing is unpacked to disk.
 - The start screen and the dashboard say which rules are in use: `Rules 1.0.0 (built in)` or `Rules 1.4.0, signed by CRC-BARRACUDA`.
+
+### Rules of your own
+
+**Rules** on the start screen opens a window listing every team rule — its title, points and id; a double click on one shows it as it is written, with the lists it names. **Open rules** in it writes the rules in use out as files (`tools/rules/in-use/` in the module's folder) and shows the folder: a copy to read, written afresh each time, which is never read back. **Custom rules** in it opens the list of your own files: drop a rule pack (`.toml`) or a list (`.txt`) on the field, or choose one, and press **Add**; right-click a file to remove it. Adding a file under a name already there replaces it.
+
+The files are kept in `state/modules/eml-analyzer/rules` under Limen's own folder (`*.toml`, and `lists/*.txt`); **Open folder** shows it, with a page on how a rule is written, and files put there by hand are picked up as well. They are read on top of the team's rules. An update of the rules or of the module does not touch the folder.
+
+- They add rules and take none away: a rule with the id of a team rule is left out, so a custom file cannot replace or switch off a team rule or lower a score.
+- A custom list needs a name of its own. One named as a team list is left out — some team rules read a list to tell who is *not* suspect, so a line added to it could quiet a rule. Custom rules may read the team's lists as they are.
+- They are not signed, and every place a score is shown says so: the rules line counts them (`Rules 1.4.0, signed by CRC-BARRACUDA + 2 custom`), and each one that fired is marked `(custom rule)` on the dashboard and in a report.
+
+Custom rules need a Limen that gives a module a lasting folder (`host.data_dir`).
 
 Updating needs a Limen that can check a signature for a module (`host.verify_team_signature`); on an older one the built-in rules are used.
 
@@ -89,6 +101,9 @@ Updating needs a Limen that can check a signature for a module (`host.verify_tea
 |---|---|
 | `scan` | Returns a complete analysis JSON containing `eml_hash`, `headers`, `scoring` (the score, each rule that fired with its title and points, and any rule that could not be evaluated), `iocs`, and `attachments`. |
 | `ui` | The landing view: a native File Picker with drag-and-drop support. |
+| `rules` | A pop-up listing the team rules in use, with the way to the custom ones. |
+| `open_rules` | Writes the team rules in use out as files to read, and opens the folder. |
+| `custom_rules` / `custom_add` / `custom_remove` / `custom_open` | The pop-up of the user's own rule files: listing them, adding the dropped or chosen file, removing one, and opening their folder. |
 | `update_rules` | Downloads the latest signed release of the rules and takes it up if it is the team's and newer. With `ui`, which starts the same check in the background once, the only method that reaches the network. |
 | `dashboard` | Visual report rendering the final Risk Score and a detailed breakdown of triggered heuristics. |
 | `view_iocs` / `view_atts` | Interactive data tables for extracted IoCs and attachments with contextual actions (e.g., Save to disk, Extract Strings). |
@@ -102,10 +117,10 @@ Updating needs a Limen that can check a signature for a module (`host.verify_tea
 # Required to read the user-selected .eml file and save extracted payloads to local disk.
 filesystem = ["<user-selected>"]
 # Copying an indicator through the desktop's clipboard tool, and the system's
-# curl for "Update rules".
+# curl for the rules download.
 subprocess = true
 # The latest signed release of the rules, from GitHub: looked for when the
-# module's screen is first opened, and on "Update rules".
+# module's screen is first opened.
 # Nothing about a message is sent anywhere.
 network = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"]
 ```

@@ -32,7 +32,7 @@ pub fn address(file: &str) -> String {
 /// What asking for an update came to.
 pub enum Outcome {
     /// A newer release, installed and ready to be used.
-    Updated(Active),
+    Updated(Box<Active>),
     /// The latest release is not newer than the rules in use.
     Current,
 }
@@ -86,7 +86,7 @@ pub fn install(store: &Path, in_use: &Version, verify: impl Fn(&str, &str) -> Re
             let to = store.join(name);
             std::fs::rename(from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
         }
-        Ok(Outcome::Updated(rules))
+        Ok(Outcome::Updated(Box::new(rules)))
     })();
     let _ = std::fs::remove_dir_all(&incoming);
     outcome
@@ -128,8 +128,8 @@ pub fn check_in_background(store: PathBuf) {
     }
 }
 
-/// Whether the background download is still going: the screen says so, and
-/// "Update rules" waits its turn rather than fetch into the same folder.
+/// Whether the background download is still going: an update asked for by
+/// hand waits its turn rather than fetch into the same folder.
 pub fn checking() -> bool {
     BACKGROUND.lock().is_ok_and(|s| matches!(*s, Background::Downloading))
 }

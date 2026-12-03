@@ -51,7 +51,7 @@ pub fn parse(path: &str) -> Result<Value, String> {
     let triggers: Vec<Value> = verdict
         .hits
         .iter()
-        .map(|h| json!({ "id": h.id, "title": h.title, "pts": h.pts, "severity": h.severity }))
+        .map(|h| json!({ "id": h.id, "title": h.title, "pts": h.pts, "severity": h.severity, "custom": h.custom }))
         .collect();
 
     Ok(json!({
@@ -62,7 +62,7 @@ pub fn parse(path: &str) -> Result<Value, String> {
             "triggers": triggers,
             "problems": verdict.problems,
             // Which rules made this score: a report has to be able to say.
-            "rules": { "version": active.version, "signed_by": active.signed_by },
+            "rules": { "version": active.version, "signed_by": active.signed_by, "custom": active.rules.custom() },
         },
         "iocs": iocs,
         "attachments": attachments,
