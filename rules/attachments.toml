@@ -1,0 +1,109 @@
+# What is attached. Each of these is held against every attachment in turn, as
+# `a`, and what it says is written beside the ones it holds of.
+schema = 1
+
+[[rule]]
+id    = "attachment.double_ext"
+title = { en = "CRITICAL: Double extension detected", uk = "КРИТИЧНО: Виявлено подвійне розширення" }
+over  = "attachments"
+score = 100
+when  = 'size(a.exts) > 1 && ends_any(a.lower, "dangerous_ext")'
+note  = { en = "SUSPICIOUS (Double extension)", uk = "ПІДОЗРІЛО (Подвійне розширення)" }
+
+[[rule]]
+id    = "attachment.runs"
+title = { en = "Suspicious/executable attachments", uk = "Підозрілі/виконувані вкладення" }
+over  = "attachments"
+score = 40
+when  = 'size(a.exts) <= 1 && ends_any(a.lower, "dangerous_ext")'
+note  = { en = "SUSPICIOUS (Executable)", uk = "ПІДОЗРІЛО (Виконуваний файл)" }
+
+[[rule]]
+id    = "attachment.macro_format"
+title = { en = "CRITICAL: Office Macro detected", uk = "КРИТИЧНО: Виявлено макрос Office" }
+over  = "attachments"
+score = 100
+when  = 'ends_any(a.lower, "macro_ext")'
+note  = { en = "SUSPICIOUS (Macro-enabled format)", uk = "ПІДОЗРІЛО (Формат із макросами)" }
+
+[[rule]]
+id    = "attachment.macro"
+title = { en = "CRITICAL: Office Macro detected", uk = "КРИТИЧНО: Виявлено макрос Office" }
+over  = "attachments"
+score = 100
+when  = '!ends_any(a.lower, "macro_ext") && a.inner.exists(n, n.contains("vbaproject.bin"))'
+note  = { en = "CRITICAL (Office macro detected)", uk = "КРИТИЧНО (Виявлено макрос Office)" }
+
+[[rule]]
+id    = "attachment.legacy_office"
+title = { en = "Suspicious/executable attachments", uk = "Підозрілі/виконувані вкладення" }
+over  = "attachments"
+score = 40
+when  = 'ends_any(a.lower, "legacy_office_ext")'
+note  = { en = "WARNING (Legacy Office format)", uk = "УВАГА (Застарілий формат Office)" }
+
+# A program inside an archive, by the names the archive lists.
+[[rule]]
+id     = "attachment.hidden_in_archive"
+title  = { en = "CRITICAL: Double extension detected", uk = "КРИТИЧНО: Виявлено подвійне розширення" }
+over   = "attachments"
+score  = 100
+when   = 'a.inner.exists(n, names_any(n, "dangerous_ext"))'
+note   = { en = "SUSPICIOUS (Hidden: {})", uk = "ПІДОЗРІЛО (Приховано: {})" }
+detail = 'a.inner.filter(n, names_any(n, "dangerous_ext"))[0]'
+
+# ...and by the names left readable in its bytes, when it would not open.
+[[rule]]
+id     = "attachment.hidden_name"
+title  = { en = "CRITICAL: Double extension detected", uk = "КРИТИЧНО: Виявлено подвійне розширення" }
+over   = "attachments"
+score  = 100
+when   = """
+  !a.inner.exists(n, names_any(n, "dangerous_ext"))
+  && a.strings.exists(s, has_any(s, "hidden_ext"))
+"""
+note   = { en = "SUSPICIOUS (Hidden: {})", uk = "ПІДОЗРІЛО (Приховано: {})" }
+detail = 'a.strings.filter(s, has_any(s, "hidden_ext"))[0]'
+
+[[rule]]
+id     = "attachment.archive_payload"
+title  = { en = "CRITICAL: Double extension detected", uk = "КРИТИЧНО: Виявлено подвійне розширення" }
+over   = "attachments"
+score  = 100
+when   = """
+  ends_any(a.lower, "archive_ext")
+  && !a.inner.exists(n, names_any(n, "dangerous_ext"))
+  && !a.strings.exists(s, has_any(s, "hidden_ext"))
+  && a.strings.exists(s, names_any(s, "dangerous_ext"))
+"""
+note   = { en = "SUSPICIOUS (Archive contains: {})", uk = "ПІДОЗРІЛО (В архіві: {})" }
+detail = 'a.strings.filter(s, names_any(s, "dangerous_ext"))[0]'
+
+# The PDF itself is inert; the payload is one click past it.
+[[rule]]
+id     = "attachment.pdf_payload_link"
+title  = { en = "Suspicious/executable attachments", uk = "Підозрілі/виконувані вкладення" }
+over   = "attachments"
+score  = 40
+when   = 'a.links.exists(l, ends_any(l.path, "payload_ext"))'
+note   = { en = "SUSPICIOUS (PDF links to: {})", uk = "ПІДОЗРІЛО (PDF містить посилання на: {})" }
+detail = 'a.links.filter(l, ends_any(l.path, "payload_ext"))[0].url'
+
+[[rule]]
+id    = "attachment.encrypted_zip"
+title = { en = "Encrypted ZIP archive found", uk = "Знайдено зашифрований ZIP-архів" }
+over  = "attachments"
+score = 20
+when  = 'a.encrypted'
+note  = { en = "WARNING (Encrypted ZIP)", uk = "УВАГА (Зашифрований ZIP)" }
+
+# An archive, and the password for it in the text: how a file is got past a
+# scanner that cannot open it.
+[[rule]]
+id    = "attachment.archive_password"
+title = { en = "CRITICAL: Archive + Password keyword found", uk = "КРИТИЧНО: Архів + Знайдено слово пароль" }
+score = 100
+when  = """
+  attachments.exists(a, a.encrypted || ends_any(a.lower, "archive_ext"))
+  && (has_any(headers.subject, "password_words") || has_any(body.visible, "password_words"))
+"""

@@ -1,0 +1,18 @@
+# What runs when it is double-clicked, whatever its icon says.
+#
+# `.lnk` runs any command with a chosen icon, `.hta` runs script through mshta
+# outside the browser's sandbox, `.cpl` is a library that rundll32 loads, and
+# `.iso` mounts as a drive whose contents skip the "came from the internet" mark.
+.exe
+.bat
+.vbs
+.ps1
+.iso
+.scr
+.cmd
+.js
+.wsf
+.pif
+.lnk
+.hta
+.cpl

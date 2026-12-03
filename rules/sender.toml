@@ -1,0 +1,29 @@
+# Who the message says it is from, against who it is from.
+schema = 1
+
+# An answer would go somewhere other than where the message came from.
+[[rule]]
+id    = "sender.reply_to"
+title = { en = "Domain spoofing detected", uk = "Виявлено підробку домену (Spoofing)" }
+score = 30
+when  = 'headers.reply_to.raw != "" && !headers.from.raw.contains(headers.reply_to.raw)'
+
+# "Your mk.gov.ua mailbox", sent from a ministry in another country. A real
+# notice about your mailbox comes from the people who run it.
+[[rule]]
+id    = "sender.names_recipient_domain"
+title = { en = "Claims to be about your mail domain, sent from another", uk = "Пише про ваш поштовий домен, але надісланий з іншого" }
+score = 20
+when  = """
+  headers.to.domain != "" && headers.from.domain != ""
+  && registrable(headers.from.domain) != registrable(headers.to.domain)
+  && (lower(body.visible).contains(headers.to.domain) || lower(headers.subject).contains(headers.to.domain))
+"""
+
+# `cert.gov.ua@notify-secure.example`: the domain is in the part nobody reads
+# past. On Reply-To as well — that is where an answer actually goes.
+[[rule]]
+id    = "sender.domain_in_local"
+title = { en = "The sender's address hides a domain before the @", uk = "Адреса відправника ховає домен перед @" }
+score = 25
+when  = 'headers.from.local_has_domain || headers.reply_to.local_has_domain'

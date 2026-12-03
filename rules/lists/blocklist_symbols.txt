@@ -1,0 +1,22 @@
+# The names a spam filter gives a test that found the sender, or a link, on a
+# blocklist. Named one by one: `URIBL_BLOCKED` means the lookup was refused,
+# not that anything was listed, and `RCVD_IN_DNSWL` is a list of the trusted.
+rbl_spamhaus
+received_spamhaus
+rcvd_in_sbl
+rcvd_in_xbl
+rcvd_in_pbl
+rcvd_in_zen
+rcvd_in_bl_spamcop
+rcvd_in_psbl
+rbl_barracuda
+rbl_sem
+uribl_black
+uribl_phish
+uribl_dbl_phish
+uribl_dbl_malware
+uribl_dbl_spam
+dbl_phish
+dbl_malware
+phished_
+phishing

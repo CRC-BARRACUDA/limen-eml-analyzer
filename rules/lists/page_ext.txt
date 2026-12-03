@@ -1,0 +1,7 @@
+# What a browser opens as a page rather than downloads.
+.html
+.htm
+.shtml
+.xhtml
+.mht
+.svg

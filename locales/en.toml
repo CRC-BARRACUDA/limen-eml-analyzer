@@ -25,6 +25,12 @@ details = "Technical Details"
 cert_msg = "Please contact your organization's security administrator or CERT-UA:"
 cert_contacts = "cert@cert.gov.ua\nincidents@cert.gov.ua\nMon - Thu: 8:00 - 17:00, Fri: 8:00 - 15:45:\n+38 (044) 281-88-25\n+38 (044) 281-88-05\nWeekends & Holidays (24/7):\n+38 (044) 281-88-01"
 cert_pgp = "PGP cert@: 0xB9E60C869CD61EDB (9F3F A615 1B11 89C0 E5D4 00C7 B9E6 0C86 9CD6 1EDB)\nPGP incidents@: 0x4B572C389C069842 (9A94 CF4E 2B98 1893 62EB B80F 4B57 2C38 9C06 9842)"
+rules_builtin = "Rules {v} (built in)"
+rules_signed = "Rules {v}, signed by {who}"
+rules_setup = "Rules"
+rules_custom = "+ {n} custom"
+custom_mark = "(custom rule)"
+rule_problems = "{n} rule(s) could not be evaluated and are not in this score:"
 
 [headers]
 title = "Headers & Auth"
@@ -55,29 +61,49 @@ check_eml = "Check EML Hash"
 copy = "Copy"
 copy_defanged = "Copy defanged"
 
+# The rules window, and what an update of the rules came to.
+[rules]
+updated = "Rules updated to {v}, signed by {who}."
+current = "The rules are up to date: {v}."
+no_custom = "Custom rules are not available: this version of Limen gives the module no folder to keep them in. Update Limen first."
+title = "Rules"
+open = "Open rules"
+opened = "The folder is a copy to read: editing it changes nothing."
+hint = "Double-click a rule to see how it is written."
+col_rule = "Rule"
+col_points = "Points"
+col_id = "ID"
+custom_n = "Custom rules ({n})"
+close = "Close"
+back = "Back"
+custom_title = "Custom rules"
+custom_about = "Rules of your own, on top of the team's. They can add points but cannot replace or switch off a team rule. They are not signed, so every score says when they had a part in it."
+custom_none = "No custom rules yet."
+col_file = "File"
+col_kind = "Kind"
+col_holds = "Holds"
+kind_pack = "Rules"
+kind_list = "List"
+n_rules = "{n} rule(s)"
+n_entries = "{n} entries"
+unreadable = "does not parse"
+add_label = "Drop a rule pack (.toml) or a list (.txt) here, or choose one"
+add = "Add"
+add_empty = "Drop or choose a file first."
+added = "Added {name}."
+remove = "Remove"
+remove_ask = "Remove this custom file?"
+removed = "Removed."
+open_folder = "Open folder"
+failed = "The rules were not updated:"
+no_folder = "Not possible here: the module has no folder of its own."
+old_limen = "this version of Limen cannot check a signature for a module; update Limen first"
+
 # Passing notices, said in the corner.
 [notice]
 copied = "Copied to the clipboard."
 copied_defanged = "Copied to the clipboard, defanged."
 no_clipboard = "Nothing was copied: no clipboard tool is available."
-
-[reasons]
-spf = "SPF check failed"
-dkim = "DKIM check failed"
-spoof = "Domain spoofing detected"
-atts = "Suspicious/executable attachments"
-psycho = "Social engineering keywords detected"
-html = "HTML anomalies (hidden text, link mismatch)"
-crypto = "Cryptocurrency wallets found"
-enc_zip = "Encrypted ZIP archive found"
-pwd_arc = "CRITICAL: Archive + Password keyword found"
-double_ext = "CRITICAL: Double extension detected"
-macro = "CRITICAL: Office Macro detected"
-cloaked = "A link hides where it goes (destination listed under IoCs)"
-victim_link = "CRITICAL: a link carries your own address for the page to read"
-credential = "CRITICAL: the message asks you to confirm an account or password"
-impersonation = "Claims to be about your mail domain, sent from another"
-local_part_domain = "The sender's address hides a domain before the @"
 
 [errors]
 empty = "Path cannot be empty."
@@ -91,17 +117,10 @@ osint_empty = "The reputation provider returned nothing — that is not the same
 
 # What the analyst reads in the Note column. Written by the parser, which has
 # no locale, so it names one of these; `{}` is the name found inside the file.
+# What stands beside an attachment no rule had anything to say about. What a
+# rule says about one is written in the rule.
 [notes]
 ok = "OK"
-exe = "SUSPICIOUS (Executable)"
-double_ext = "SUSPICIOUS (Double extension)"
-macro_format = "SUSPICIOUS (Macro-enabled format)"
-legacy_office = "WARNING (Legacy Office format)"
-enc_zip = "WARNING (Encrypted ZIP)"
-macro = "CRITICAL (Office macro detected)"
-pdf_link = "SUSPICIOUS (PDF links to: {})"
-hidden = "SUSPICIOUS (Hidden: {})"
-in_archive = "SUSPICIOUS (Archive contains: {})"
 
 [report]
 title = "EML Triage Report"

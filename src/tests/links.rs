@@ -50,10 +50,10 @@ fn the_message_with_no_attachment_is_not_low_risk() {
 
     let triggers = v["scoring"]["triggers"].to_string();
     for key in [
-        "reasons.cloaked",
-        "reasons.victim_link",
-        "reasons.credential",
-        "reasons.impersonation",
+        "link.cloaked",
+        "link.carries_recipient",
+        "text.credential_ask",
+        "sender.names_recipient_domain",
     ] {
         assert!(triggers.contains(key), "{key} is missing from {triggers}");
     }
@@ -125,36 +125,53 @@ fn an_ordinary_link_is_not_a_redirector() {
 #[test]
 fn only_the_fragment_counts_as_carrying_the_address() {
     let me = "triage@example.org";
-    assert!(links::fragment_carries(CLOAKED, me), "base64 in the fragment");
+    // What the rule asks: is the address in what follows the `#`.
+    let fragment_carries =
+        |url: &str, me: &str| url.split_once('#').is_some_and(|(_, fragment)| links::carries(fragment, me));
+    assert!(fragment_carries(CLOAKED, me), "base64 in the fragment");
     assert!(
-        links::fragment_carries("https://example.org/login#triage@example.org", me),
+        fragment_carries("https://example.org/login#triage@example.org", me),
         "plain in the fragment"
     );
     assert!(
-        links::fragment_carries("https://example.org/l#u=dHJpYWdlQGV4YW1wbGUub3Jn", me),
+        fragment_carries("https://example.org/l#u=dHJpYWdlQGV4YW1wbGUub3Jn", me),
         "base64 inside a fragment parameter"
     );
     // The query is where a server can act on it: unsubscribe, preferences,
     // a mailing-list confirmation. Ordinary, and not flagged.
-    assert!(!links::fragment_carries(
+    assert!(!fragment_carries(
         "https://example.org/unsubscribe?email=triage%40example.org",
         me
     ));
-    assert!(!links::fragment_carries("https://example.org/login#section-2", me));
+    assert!(!fragment_carries("https://example.org/login#section-2", me));
     // Somebody else's address is not the recipient's.
-    assert!(!links::fragment_carries("https://example.org/l#other@example.org", me));
+    assert!(!fragment_carries("https://example.org/l#other@example.org", me));
+    // And the rule itself reads the fragment, not the query.
+    let asked = phish("https://example.org/unsubscribe?email=triage%40example.org");
+    let v = parsed("in_query", &asked);
+    assert!(!v["scoring"]["triggers"].to_string().contains("link.carries_recipient"));
 }
 
 /// Both halves, or it is ordinary mail.
 #[test]
 fn asking_for_credentials_takes_a_verb_and_an_object() {
+    // A message that says `text` and offers a link.
+    let asks = |text: &str| {
+        let message = format!(
+            "From: a@example.org\r\nTo: b@example.org\r\nSubject: s\r\n\
+             Authentication-Results: mx; spf=pass; dkim=pass\r\n\
+             Content-Type: text/html; charset=utf-8\r\n\r\n\
+             <p>{text}</p><a href=\"https://example.org/go\">open</a>\r\n"
+        );
+        parsed("asks", &message)["scoring"]["triggers"].to_string().contains("text.credential_ask")
+    };
     for text in [
         "будь ласка, підтвердьте свої облікові дані",
         "Потрібне підтвердження електронної пошти",
         "Please confirm your account to continue",
         "Verify your mailbox password",
     ] {
-        assert!(links::asks_for_credentials(text), "{text}");
+        assert!(asks(text), "{text}");
     }
     for text in [
         // A confirmation of something that is not an account.
@@ -164,7 +181,7 @@ fn asking_for_credentials_takes_a_verb_and_an_object() {
         "Your account was charged 12.00 EUR this morning",
         "See you at one. The place on 5th.",
     ] {
-        assert!(!links::asks_for_credentials(text), "{text} is ordinary mail");
+        assert!(!asks(text), "{text} is ordinary mail");
     }
 }
 
@@ -173,14 +190,14 @@ fn asking_for_credentials_takes_a_verb_and_an_object() {
 fn a_notice_about_your_mailbox_comes_from_your_own_domain() {
     // The real one: from an unrelated ministry, about the reader's mailbox.
     let v = parsed("imperson", &phish(CLOAKED));
-    assert!(v["scoring"]["triggers"].to_string().contains("reasons.impersonation"));
+    assert!(v["scoring"]["triggers"].to_string().contains("sender.names_recipient_domain"));
 
     // The same message from the domain that actually runs the mailbox is not
     // impersonating anybody — its own IT department writes like this.
     let internal = phish(CLOAKED).replace("ministry.example.id", "example.org");
     let v = parsed("internal", &internal);
     assert!(
-        !v["scoring"]["triggers"].to_string().contains("reasons.impersonation"),
+        !v["scoring"]["triggers"].to_string().contains("sender.names_recipient_domain"),
         "mail from your own domain about your own mailbox is not impersonation"
     );
 }
@@ -191,7 +208,7 @@ fn a_benign_message_is_untouched_by_any_of_it() {
     let v = parsed("still_benign", BENIGN);
     assert!(v["scoring"]["score"].as_u64().unwrap() <= 30);
     let triggers = v["scoring"]["triggers"].to_string();
-    for key in ["cloaked", "victim_link", "credential", "impersonation"] {
+    for key in ["cloaked", "carries_recipient", "credential", "names_recipient_domain"] {
         assert!(!triggers.contains(key), "{key} fired on a benign message");
     }
 }
@@ -206,7 +223,7 @@ fn credential_wording_alone_is_not_scored() {
     );
     let v = parsed("nolink", &text);
     assert!(
-        !v["scoring"]["triggers"].to_string().contains("reasons.credential"),
+        !v["scoring"]["triggers"].to_string().contains("text.credential_ask"),
         "there is nowhere to type it"
     );
 }
@@ -282,13 +299,13 @@ fn the_hidden_domain_is_scored_from_the_headers() {
     );
     let v = parsed("localpart", &msg);
     let triggers = v["scoring"]["triggers"].to_string();
-    assert!(triggers.contains("reasons.local_part_domain"), "{triggers}");
+    assert!(triggers.contains("sender.domain_in_local"), "{triggers}");
 
     // The same message from an ordinary address trips nothing.
     let clean = msg.replace("cert.gov.ua@notify-secure.example", "cert@cert.gov.ua");
     let v = parsed("localpart_ok", &clean);
     assert!(
-        !v["scoring"]["triggers"].to_string().contains("local_part_domain"),
+        !v["scoring"]["triggers"].to_string().contains("domain_in_local"),
         "an ordinary address was flagged"
     );
     assert_eq!(v["scoring"]["score"], json!(0), "and it scores nothing at all");

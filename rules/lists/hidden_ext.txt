@@ -1,0 +1,6 @@
+# A document's name with a program's extension after it, found in the bytes of
+# a file: the name of something packed inside.
+.pdf.lnk
+.doc.lnk
+.pdf.exe
+..exe

@@ -1,0 +1,6 @@
+# The Office formats from before 2007: macros with no warning in the name, and
+# a long history of exploits in the parsers.
+.doc
+.xls
+.ppt
+.rtf

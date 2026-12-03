@@ -1,0 +1,16 @@
+# Whether the server that received the message could tie it to the domain it
+# claims. A pass proves the domain sent it, not that the domain is honest — a
+# mailbox somebody broke into passes all three.
+schema = 1
+
+[[rule]]
+id    = "auth.spf"
+title = { en = "SPF check failed", uk = "Перевірка SPF не пройдена" }
+score = 15
+when  = 'auth.spf != "pass"'
+
+[[rule]]
+id    = "auth.dkim"
+title = { en = "DKIM check failed", uk = "Перевірка DKIM не пройдена" }
+score = 15
+when  = 'auth.dkim != "pass"'

@@ -1,0 +1,29 @@
+# Words that hurry, threaten or carry authority. Each one found is worth a
+# little; none of them means anything alone.
+#
+# An entry matches anywhere in a word, so a short one matches a great deal:
+# `сп` is in every "спасибі".
+терміново
+невідкладно
+швидко
+увага
+блокування
+штраф
+срочно
+внимание
+заборгованість
+розпорядження
+наказ
+повістка
+мобілізація
+доповідь
+акт звірки
+рахунок
+оплата
+квитанція
+тцк
+сп
+реєстр
+військовозобов
+працівник
+звітність

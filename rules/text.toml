@@ -1,0 +1,27 @@
+# What the message says — as a reader sees it. A message that spells its words
+# as numbered entities says them all the same.
+schema = 1
+
+[[rule]]
+id    = "text.pressure"
+title = { en = "Social engineering keywords detected", uk = "Виявлено тригерні слова (Соціальна інженерія)" }
+score = { each = 2, of = 'count_any(headers.subject, "pressure_words") + count_each(body.parts.map(p, p.visible), "pressure_words")' }
+
+[[rule]]
+id    = "text.wallet"
+title = { en = "Cryptocurrency wallets found", uk = "Знайдено криптовалютні гаманці" }
+score = 50
+when  = 'size(iocs.wallets) > 0'
+
+# Asking for a password is only an attack if there is somewhere to type it.
+# The same sentence in a message with no link at all is a notice about an
+# account, which is ordinary mail.
+[[rule]]
+id    = "text.credential_ask"
+title = { en = "CRITICAL: the message asks you to confirm an account or password", uk = "КРИТИЧНО: лист просить підтвердити обліковий запис або пароль" }
+score = 35
+severity = "critical"
+when  = """
+  size(links) > 0
+  && body.parts.exists(p, has_any(p.visible, "credential_asks") && has_any(p.visible, "credential_objects"))
+"""

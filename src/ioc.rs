@@ -37,55 +37,6 @@ pub fn extract(text: &str) -> Vec<String> {
     sorted
 }
 
-pub fn count_psycho_words(text: &str) -> (usize, bool) {
-    let lower = text.to_lowercase();
-    let trigger_words = [
-        "терміново", "невідкладно", "швидко", "увага", "блокування", "штраф", "срочно", "внимание", "заборгованість",
-        "розпорядження", "наказ", "повістка", "мобілізація", "доповідь", "акт звірки", "рахунок", "оплата", "квитанція",
-        "тцк", "сп", "реєстр", "військовозобов", "працівник", "звітність"
-    ];
-    let password_words = ["пароль", "password", "код доступу", "шифр"];
-
-    let mut count = 0;
-    for w in trigger_words {
-        if lower.contains(w) { count += 1; }
-    }
-
-    let mut has_pwd = false;
-    for w in password_words {
-        if lower.contains(w) { has_pwd = true; break; }
-    }
-
-    (count, has_pwd)
-}
-
-pub fn check_html_anomalies(html: &str) -> usize {
-    let mut anomalies = 0;
-    let lower = html.to_lowercase();
-    
-    if lower.contains("font-size: 0") || lower.contains("font-size:0") || 
-       lower.contains("color: transparent") || lower.contains("color:transparent") ||
-       lower.contains("display: none") || lower.contains("display:none") {
-        anomalies += 1;
-    }
-    
-    if let Ok(re) = Regex::new(r#"<a[^>]+href\s*=\s*["'](https?://[^"']+)["'][^>]*>(https?://[^<]+)</a>"#) {
-        for cap in re.captures_iter(&lower) {
-            let href = &cap[1];
-            let text = &cap[2];
-            if extract_domain(href) != extract_domain(text) {
-                anomalies += 1;
-            }
-        }
-    }
-    anomalies
-}
-
-fn extract_domain(url: &str) -> Option<&str> {
-    let without_proto = url.strip_prefix("http://").or_else(|| url.strip_prefix("https://")).unwrap_or(url);
-    without_proto.split('/').next()
-}
-
 /// An indicator as the list shows it, taken apart: `("URL", "https://…")`.
 ///
 /// The list carries each one as `Kind: value` so it reads at a glance; what is

@@ -1,0 +1,12 @@
+# What a link is serving when its path ends in one of these.
+.zip
+.rar
+.7z
+.exe
+.iso
+.msi
+.cab
+.lnk
+.bat
+.vbs
+.ps1

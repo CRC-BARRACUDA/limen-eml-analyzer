@@ -1,0 +1,8 @@
+# Text made invisible to the reader and left for the filter: padding that
+# makes a message look like ordinary mail to anything that counts words.
+font-size: 0
+font-size:0
+color: transparent
+color:transparent
+display: none
+display:none

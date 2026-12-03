@@ -1,0 +1,17 @@
+# Storage anyone can open an account on and put a file in. A link to a *page*
+# kept there is a login form with no web site around it.
+firebasestorage.googleapis.com
+storage.googleapis.com
+storage.cloud.google.com
+blob.core.windows.net
+web.core.windows.net
+s3.amazonaws.com
+amazonaws.com
+digitaloceanspaces.com
+backblazeb2.com
+r2.cloudflarestorage.com
+r2.dev
+ipfs.io
+dweb.link
+cloudflare-ipfs.com
+nftstorage.link
