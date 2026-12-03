@@ -19,6 +19,7 @@ mod parse;
 mod report;
 mod risk;
 mod rules;
+mod update;
 mod views;
 
 /// A message that should worry nobody: authenticated, plain text, no files.

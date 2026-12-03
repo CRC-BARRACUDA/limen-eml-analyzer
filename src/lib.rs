@@ -13,6 +13,7 @@ mod links;
 mod pack;
 mod parser;
 mod rules;
+mod update;
 
 fn catalog() -> &'static Catalog {
     static C: OnceLock<Catalog> = OnceLock::new();
@@ -70,6 +71,7 @@ impl Handler for EmlAnalyzer {
 
         match method {
             "ui" => Ok(self.idle_view(&lang)),
+            "update_rules" => Ok(self.update_rules(host, &lang)),
             "scan" => Ok(self.scan(&params, &lang)),
             "dashboard" => Ok(self.render_dashboard(has_osint, has_report, &lang)),
             "make_report" => Ok(self.make_report(host, &lang)),
@@ -127,9 +129,44 @@ impl EmlAnalyzer {
             vec![
                 file("file_path").label(t("ui.path")).browse(t("ui.browse")),
                 button(t("ui.scan"), "eml.triage", "scan").primary(),
-                label(rules_line(&rules.version, rules.signed_by.as_deref(), lang)).weak(),
+                separator(),
+                row(vec![
+                    label(rules_line(&rules.version, rules.signed_by.as_deref(), lang)).weak(),
+                    button(t("ui.update_rules"), "eml.triage", "update_rules"),
+                ]),
             ],
         )
+    }
+
+    /// Fetch the latest release of the rules and take it up if it is the
+    /// team's and newer. The one thing here that reaches the network, and only
+    /// because the button was pressed.
+    fn update_rules(&self, host: &Host, lang: &str) -> Value {
+        let t = |k: &str| catalog().tr(lang, k);
+        let Some(dir) = host.module_dir() else {
+            return notice(self.idle_view(lang), "error", t("rules.no_folder"));
+        };
+        let in_use = pack::active();
+        let version = pack::Version::parse(&in_use.version).unwrap_or_else(pack::Version::builtin);
+        let verify = |file: &str, signature: &str| {
+            host.verify_team_signature(file, signature).map(|by| by.name).map_err(|e| {
+                // A Limen from before modules could ask it this.
+                if e.code == rpc::METHOD_NOT_FOUND { t("rules.old_limen") } else { e.message }
+            })
+        };
+        match update::update(&pack::store(&dir), &version, update::fetch, verify) {
+            Ok(update::Outcome::Updated(rules)) => {
+                let said = t("rules.updated").replace("{v}", &rules.version).replace("{who}", rules.signed_by.as_deref().unwrap_or("?"));
+                host.log(&format!("[rules] updated to rules {}, signed by {}", rules.version, rules.signed_by.as_deref().unwrap_or("?")));
+                pack::activate(rules);
+                notice(self.idle_view(lang), "ok", said)
+            }
+            Ok(update::Outcome::Current) => notice(self.idle_view(lang), "ok", t("rules.current").replace("{v}", &in_use.version)),
+            Err(why) => {
+                host.log(&format!("[rules] not updated: {why}"));
+                notice(self.idle_view(lang), "error", format!("{} {why}", t("rules.failed")))
+            }
+        }
     }
 
     /// Something went wrong before there was anything to look at — an empty
