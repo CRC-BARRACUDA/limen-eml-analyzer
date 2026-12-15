@@ -1,7 +1,7 @@
 [module]
 name = "eml-analyzer"
 display_name = "EML Analyzer"
-description = "Deep static analysis and triage of .eml (email) files. Uncovers hidden payloads, bypasses MIME obfuscation, and scores threats using a SpamAssassin-lite heuristic engine."
+description = "Deep static analysis and triage of email files: .eml, and Outlook .msg. Uncovers hidden payloads, bypasses MIME obfuscation, and scores threats using a SpamAssassin-lite heuristic engine."
 version = "0.10.0"
 language = "native"
 entry = "eml_analyzer"

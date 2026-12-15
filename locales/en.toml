@@ -111,7 +111,7 @@ not_found = "Item not found."
 fs_success = "Saved as:"
 fs_error = "Write error:"
 decode = "Decode error:"
-no_scan = "No message analyzed yet. Choose an .eml file and press Analyze."
+no_scan = "No message analyzed yet. Choose an .eml or Outlook .msg file and press Analyze."
 fs_cancelled = "Save cancelled."
 osint_empty = "The reputation provider returned nothing — that is not the same as clean."
 
