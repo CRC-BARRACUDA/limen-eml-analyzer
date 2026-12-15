@@ -87,27 +87,22 @@ fn the_built_in_rules_all_load() {
     assert!(set.ids().len() >= 20, "only {} rules", set.ids().len());
 }
 
-/// A pack or a list that is in the folder and not in the build is a rule
-/// somebody wrote and nobody runs.
+/// The rules are the rules repository's, pinned: every pack and list in it is
+/// built in, in the order a release of them is read in, and says which
+/// release it is.
 #[test]
-fn every_file_in_the_rules_folder_is_built_in() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("rules");
-    let stems = |dir: &std::path::Path, ext: &str| -> Vec<String> {
-        let mut out: Vec<String> = std::fs::read_dir(dir)
-            .unwrap()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|e| e == ext))
-            .map(|p| p.file_stem().unwrap().to_string_lossy().into_owned())
-            .collect();
-        out.sort();
-        out
+fn the_built_in_rules_are_the_pinned_release_whole() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("rules-repo").join("rules");
+    let count = |dir: &std::path::Path, ext: &str| {
+        std::fs::read_dir(dir).unwrap().flatten().filter(|e| e.path().extension().is_some_and(|x| x == ext)).count()
     };
-    let mut packs: Vec<String> = PACKS.iter().map(|(n, _)| n.to_string()).collect();
-    packs.sort();
-    assert_eq!(stems(&dir, "toml"), packs);
-    let lists: Vec<String> = LISTS.iter().map(|(n, _)| n.to_string()).collect();
-    assert_eq!(stems(&dir.join("lists"), "txt"), lists);
+    assert_eq!(PACKS.len(), count(&dir, "toml"));
+    assert_eq!(LISTS.len(), count(&dir.join("lists"), "txt"));
+    for table in [PACKS, LISTS] {
+        assert!(table.windows(2).all(|w| w[0].0 < w[1].0), "not in order");
+    }
+    let said = std::fs::read_to_string(dir.join("VERSION")).unwrap();
+    assert_eq!(crate::rules::BUILTIN_VERSION.trim(), said.trim());
 }
 
 /// A rule is read out to the analyst, so it has to have something to say in
@@ -202,9 +197,10 @@ fn a_program_inside_an_archive_is_named() {
     assert_eq!(ids(&judged(&inside)), vec!["attachment.hidden_in_archive"]);
     assert_eq!(note(&inside, "in_zip"), "SUSPICIOUS (Hidden: invoice.pdf.exe)");
 
-    // Padded with spaces so the real extension is off the edge of the column.
+    // Padded with spaces so the real extension is off the edge of the column:
+    // the program is found, and the padding is named as well.
     let padded = mail(PASS, "", PLAIN, &[("scan.zip", &zip_of(&["invoice.pdf                .scr"]))]);
-    assert_eq!(ids(&judged(&padded)), vec!["attachment.hidden_in_archive"]);
+    assert_eq!(ids(&judged(&padded)), vec!["attachment.hidden_in_archive", "attachment.invisible_in_name"]);
 
     // An archive this module cannot open still has its names in its bytes.
     let rar = b"Rar!\x1a\x07\x00\x00\x00\x00payment_details.exe\x00\x00more";

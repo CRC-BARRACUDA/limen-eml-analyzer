@@ -10,6 +10,7 @@ mod auth;
 mod copying;
 mod custom;
 mod facts;
+mod hidden_names;
 mod i18n;
 mod indicators;
 mod links;

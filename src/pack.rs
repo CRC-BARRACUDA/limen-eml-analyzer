@@ -37,7 +37,7 @@ pub const ARCHIVE: &str = "rules.zip";
 pub const SIGNATURE: &str = "rules.zip.sig";
 
 /// Which release of the rules this module was built with.
-const BUILTIN_VERSION: &str = include_str!("../rules/VERSION");
+use crate::rules::BUILTIN_VERSION;
 
 /// What an archive may hold: far more than rules need, far less than would
 /// hurt to read into memory.
@@ -174,7 +174,7 @@ impl Active {
             version: BUILTIN_VERSION.trim().to_string(),
             signed_by: None,
             custom: Custom::default(),
-            team: (owned(&crate::rules::PACKS), owned(&crate::rules::LISTS)),
+            team: (owned(crate::rules::PACKS), owned(crate::rules::LISTS)),
         }
     }
 

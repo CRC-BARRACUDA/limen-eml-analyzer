@@ -229,44 +229,15 @@ pub struct RuleSet {
     problems: Vec<String>,
 }
 
-/// The rules this module is built with.
-pub(crate) const PACKS: [(&str, &str); 7] = [
-    ("auth", include_str!("../rules/auth.toml")),
-    ("sender", include_str!("../rules/sender.toml")),
-    ("text", include_str!("../rules/text.toml")),
-    ("links", include_str!("../rules/links.toml")),
-    ("html", include_str!("../rules/html.toml")),
-    ("attachments", include_str!("../rules/attachments.toml")),
-    ("mailbox", include_str!("../rules/mailbox.toml")),
-];
-
-/// ...and the lists they name.
-pub(crate) const LISTS: [(&str, &str); 19] = [
-    ("act_now", include_str!("../rules/lists/act_now.txt")),
-    ("app_hosting_hosts", include_str!("../rules/lists/app_hosting_hosts.txt")),
-    ("archive_ext", include_str!("../rules/lists/archive_ext.txt")),
-    ("blocklist_symbols", include_str!("../rules/lists/blocklist_symbols.txt")),
-    ("credential_asks", include_str!("../rules/lists/credential_asks.txt")),
-    ("credential_objects", include_str!("../rules/lists/credential_objects.txt")),
-    ("dangerous_ext", include_str!("../rules/lists/dangerous_ext.txt")),
-    ("file_storage_hosts", include_str!("../rules/lists/file_storage_hosts.txt")),
-    ("hidden_css", include_str!("../rules/lists/hidden_css.txt")),
-    ("hidden_ext", include_str!("../rules/lists/hidden_ext.txt")),
-    ("legacy_office_ext", include_str!("../rules/lists/legacy_office_ext.txt")),
-    ("macro_ext", include_str!("../rules/lists/macro_ext.txt")),
-    ("mail_brand_domains", include_str!("../rules/lists/mail_brand_domains.txt")),
-    ("mail_brands", include_str!("../rules/lists/mail_brands.txt")),
-    ("mailbox_threats", include_str!("../rules/lists/mailbox_threats.txt")),
-    ("page_ext", include_str!("../rules/lists/page_ext.txt")),
-    ("password_words", include_str!("../rules/lists/password_words.txt")),
-    ("payload_ext", include_str!("../rules/lists/payload_ext.txt")),
-    ("pressure_words", include_str!("../rules/lists/pressure_words.txt")),
-];
+// The rules this module is built with, the lists they name and which release
+// they are: `PACKS`, `LISTS` and `BUILTIN_VERSION`, written by `build.rs` from
+// the rules repository pinned at `rules-repo/`.
+include!(concat!(env!("OUT_DIR"), "/builtin_rules.rs"));
 
 impl RuleSet {
     /// The rules this module is built with, and nothing else.
     pub fn builtin() -> RuleSet {
-        RuleSet::from_sources(&PACKS, &LISTS)
+        RuleSet::from_sources(PACKS, LISTS)
     }
 
     /// Build a set from packs of rules and lists, each named for the messages
