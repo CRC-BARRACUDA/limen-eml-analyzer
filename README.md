@@ -1,11 +1,12 @@
 # eml-analyzer
 
-A native [Limen](https://github.com/CRC-BARRACUDA/Limen) module for deep static analysis and triage of `.eml` files. Designed for local DFIR environments, it allows analysts to bypass MIME obfuscation, inspect malicious payloads, and evaluate threats without relying on external sandboxes.
+A native [Limen](https://github.com/CRC-BARRACUDA/Limen) module for deep static analysis and triage of email files: `.eml`, and Outlook `.msg`. Designed for local DFIR environments, it allows analysts to bypass MIME obfuscation, inspect malicious payloads, and evaluate threats without relying on external sandboxes.
 
 Provides the `eml.triage` capability.
 
 ## Core Features
 
+* **Outlook `.msg` as well as `.eml`:** A `.msg` is not text but a compound file, with the headers, the text and each attachment in streams of their own. It is read as the mail in it — the headers the mail servers wrote, the body, the files — and scored by the same rules. A message attached to the message (a forward) is opened too. Text saved as bytes is read in the page the message was really written in: one that claims UTF-8 and holds Windows-1251 is read as Windows-1251. A compound file that is not a message, such as an old Word document, is refused, not scored.
 * **MIME Obfuscation Bypass:** Deep recursive traversal of nested `multipart` structures to uncover hidden or maliciously packed attachments.
 * **In-Memory Archive X-Ray:** Safe, zero-decompression inspection of `.zip` containers (including `.docx`/`.xlsx`/`.docm`/`.xlsm`) — entry names are read from the central directory, never inflated, so a zip bomb has nothing to explode. Identifies hidden executables, Office macros (`vbaProject.bin`), double extensions, and encrypted containers. Other archives (`.rar`, `.7z`, `.tar`, `.gz`) are flagged as archives and scanned as raw bytes for tell-tale names, but are not opened.
 * **Authentication & Header Analysis:** Verifies SPF, DKIM, and DMARC status. Flags domain spoofing anomalies between `From` and `Reply-To` headers.

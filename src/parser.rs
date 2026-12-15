@@ -13,12 +13,15 @@ use mailparse::parse_mail;
 use md5::{Digest, Md5};
 
 use crate::rules::Hit;
-use crate::{facts, headers, ioc, pack};
+use crate::{facts, headers, ioc, msg, pack};
 
 pub fn parse(path: &str) -> Result<Value, String> {
     let content = fs::read(path).map_err(|e| format!("{}", e))?;
-    let mail = parse_mail(&content).map_err(|e| e.to_string())?;
+    // The hash is of the file as it is on disk, whatever it is.
     let eml_hash = hex::encode(Md5::digest(&content));
+    // An Outlook message is read as the mail in it; anything else is the mail.
+    let content = if msg::is_compound(&content) { msg::to_eml(&content)? } else { content };
+    let mail = parse_mail(&content).map_err(|e| e.to_string())?;
 
     let facts = facts::gather(&mail);
     let active = pack::active();

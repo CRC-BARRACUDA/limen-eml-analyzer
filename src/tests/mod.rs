@@ -15,6 +15,7 @@ mod i18n;
 mod indicators;
 mod links;
 mod lures;
+mod outlook;
 mod names;
 mod pack;
 mod parse;
