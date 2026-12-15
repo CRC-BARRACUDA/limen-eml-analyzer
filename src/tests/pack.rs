@@ -119,7 +119,7 @@ fn an_older_release_or_none_leaves_the_built_in_rules() {
     assert!(pack::installed(&kept("none", None, false), team).unwrap().is_none());
     assert!(pack::installed(&kept("old", Some(&release("0.0.1")), true), team).unwrap().is_none());
     // The same release as the one built in is not newer.
-    let same = include_str!("../../rules/VERSION");
+    let same = include_str!("../../rules-repo/rules/VERSION");
     assert!(pack::installed(&kept("same", Some(&release(same)), true), team).unwrap().is_none());
 }
 
@@ -133,7 +133,7 @@ fn a_release_this_module_cannot_use_any_rule_of_is_refused() {
 #[test]
 fn a_score_says_which_rules_made_it() {
     let v = crate::parser::parse(&eml_file("which_rules", BENIGN)).unwrap();
-    assert_eq!(v["scoring"]["rules"]["version"], json!(include_str!("../../rules/VERSION").trim()));
+    assert_eq!(v["scoring"]["rules"]["version"], json!(include_str!("../../rules-repo/rules/VERSION").trim()));
     assert!(v["scoring"]["rules"]["signed_by"].is_null(), "built in");
     let said = scanned("which_rules_view", BENIGN).render_dashboard(false, false, "en").to_string();
     assert!(said.contains("(built in)"), "{said}");
@@ -147,9 +147,9 @@ fn the_rules_in_use_can_be_written_out_to_be_read() {
 
     pack::Active::builtin().write_out(&dir).unwrap();
     // The files as the module was built with them, byte for byte.
-    assert_eq!(std::fs::read_to_string(dir.join("auth.toml")).unwrap(), include_str!("../../rules/auth.toml"));
-    assert_eq!(std::fs::read_to_string(dir.join("lists/dangerous_ext.txt")).unwrap(), include_str!("../../rules/lists/dangerous_ext.txt"));
-    assert_eq!(std::fs::read_to_string(dir.join("VERSION")).unwrap().trim(), include_str!("../../rules/VERSION").trim());
+    assert_eq!(std::fs::read_to_string(dir.join("auth.toml")).unwrap(), include_str!("../../rules-repo/rules/auth.toml"));
+    assert_eq!(std::fs::read_to_string(dir.join("lists/dangerous_ext.txt")).unwrap(), include_str!("../../rules-repo/rules/lists/dangerous_ext.txt"));
+    assert_eq!(std::fs::read_to_string(dir.join("VERSION")).unwrap().trim(), include_str!("../../rules-repo/rules/VERSION").trim());
     assert!(std::fs::read_to_string(dir.join("READ-ME.txt")).unwrap().contains("COPY"));
     assert!(!dir.join("stale.toml").exists(), "written afresh");
 

@@ -20,7 +20,7 @@ Provides the `eml.triage` capability.
 
 ## Rules
 
-What a message scores is decided by rules, and the rules are files: `rules/*.toml`, with the lists they name in `rules/lists/*.txt`. The parser only reads the message into *facts* — who it says it is from, where its links go, what its attachments are called and what is inside them — and has no opinion of its own.
+What a message scores is decided by rules, and the rules are files: `rules/*.toml`, with the lists they name in `rules/lists/*.txt`, in a repository of their own — [`CRC-BARRACUDA/eml-analyzer-rules`](https://github.com/CRC-BARRACUDA/eml-analyzer-rules). The parser only reads the message into *facts* — who it says it is from, where its links go, what its attachments are called and what is inside them — and has no opinion of its own.
 
 A rule is a name, a condition over those facts and what it is worth:
 
@@ -73,13 +73,32 @@ A rule that does not parse, names a list that is not there, or fails on a messag
 
 ### Where the rules come from
 
-The library is built with a set of rules (`rules/`, version in `rules/VERSION`), and that is what a fresh install scores with. Newer rules are released on their own, at [`CRC-BARRACUDA/eml-analyzer-rules`](https://github.com/CRC-BARRACUDA/eml-analyzer-rules), without a new build of the module:
+The library is built with a set of rules, and that is what a fresh install scores with. Newer rules are released on their own, at [`CRC-BARRACUDA/eml-analyzer-rules`](https://github.com/CRC-BARRACUDA/eml-analyzer-rules), without a new build of the module:
 
 - A release is a tag with two files attached: `rules.zip` — the repository's `rules/` folder, with its `VERSION`, made without compression (`git archive --format=zip -0`) — and `rules.zip.sig`, the team's detached OpenPGP signature of it.
 - The latest release is looked for in the background once each time the module is loaded, when its screen is first opened, and whenever the `update_rules` method is called (there is no button for it). Limen checks the signature against the team's keys built into it; only then is the archive opened. Unsigned, signed by another key, or changed after signing: it is discarded and the rules in use stay.
 - A release is taken only if it is newer than the rules in use, so an old signed release cannot be replayed to remove a rule. It replaces the built-in rules whole.
 - The two files are kept as downloaded under `tools/rules/` in the module's folder and verified again each time the module loads. Nothing is unpacked to disk.
 - The start screen and the dashboard say which rules are in use: `Rules 1.0.0 (built in)` or `Rules 1.4.0, signed by CRC-BARRACUDA`.
+
+### Building with the rules
+
+This repository holds no rules. The set the library is built with is the rules repository at one commit, pinned as a git submodule in `rules-repo/`; `build.rs` reads `rules-repo/rules/` and builds in every pack and list it finds, so a new list needs no line of code here.
+
+```sh
+git clone --recurse-submodules https://github.com/CRC-BARRACUDA/limen-eml-analyzer
+# or, in a clone made without them:
+git submodule update --init
+```
+
+A build without the submodule stops and says so. To build with newer rules, move the pin and commit it:
+
+```sh
+git -C rules-repo fetch && git -C rules-repo checkout <tag or commit>
+git add rules-repo
+```
+
+A rule is written and committed in the rules repository — `rules-repo/` is a checkout of it, and the tests here run against whatever is in it — and what it is expected to do is a test in `src/tests/`.
 
 ### Rules of your own
 

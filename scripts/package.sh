@@ -34,6 +34,12 @@ case "$(uname -m)" in
   *)              arch="$(uname -m)" ;;
 esac
 
+# The rules the library is built with are a submodule (rules-repo/): bring it to
+# the commit this checkout pins. Nothing is fetched when it is already there.
+if [[ -e .git ]]; then
+  git submodule update --init rules-repo
+fi
+
 echo ">> building release ($os-$arch)"
 if [[ -n "${LIMEN_PATH:-}" ]]; then
   # Local override: resolve both git dependencies from a local checkout.
